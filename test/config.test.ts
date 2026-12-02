@@ -47,7 +47,7 @@ describe("intFromEnv", () => {
 
 describe("RECAP config defaults", () => {
   it("RECAP_ENABLED defaults to true", () => { expect(RECAP_ENABLED).toBe(true); });
-  it("RECAP_INTERVAL_MS defaults to 60000", () => { expect(RECAP_INTERVAL_MS).toBe(60000); });
+  it("RECAP_INTERVAL_MS defaults to 30000", () => { expect(RECAP_INTERVAL_MS).toBe(30000); });
   it("RECAP_TAIL_BYTES defaults to 262144", () => { expect(RECAP_TAIL_BYTES).toBe(262144); });
   it("RECAP_READ_TIMEOUT_MS defaults to 8000", () => { expect(RECAP_READ_TIMEOUT_MS).toBe(8000); });
   it("RECAP_CONTENT_MAX defaults to 4096", () => { expect(RECAP_CONTENT_MAX).toBe(4096); });
