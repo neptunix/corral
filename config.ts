@@ -14,6 +14,11 @@ export function intFromEnv(name: string, fallback: number, opts?: { min?: number
   return n;
 }
 
+export function keyOf(v: string | undefined): string | null {
+  const trimmed = v?.trim() ?? "";
+  return trimmed === "" ? null : trimmed;
+}
+
 export const HOST = process.env.HERDR_DASH_HOST ?? "127.0.0.1";
 export const PORT = intFromEnv("HERDR_DASH_PORT", 8787, { min: 1 });
 export const CHEAP_INTERVAL_MS = intFromEnv("HERDR_DASH_POLL_MS", 30000, { min: 1 }); // durable, not instant

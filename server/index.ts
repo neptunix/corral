@@ -5,7 +5,7 @@ import path from "node:path";
 import {
   BOARD_DATA_DIR, BRIEF_ROOT, CHEAP_INTERVAL_MS, CORRAL_HOME, DIAGNOSTICS_INTERVAL_MS,
   DIAGNOSTICS_VERSION_TTL_MS, FLEET_RESTORE_STAGGER_MS, HOST, LIST_TIMEOUT, PORT,
-  REMOTE_PROBE_ENABLED, UPDATE_CHECK_ENABLED, UPLOAD_ROOT, WS_ALLOWED_ORIGINS, ZOMBIE_REAP_ENABLED,
+  keyOf, REMOTE_PROBE_ENABLED, UPDATE_CHECK_ENABLED, UPLOAD_ROOT, WS_ALLOWED_ORIGINS, ZOMBIE_REAP_ENABLED,
   ZOMBIE_REAP_GRACE_MS,
 } from "../config.ts";
 import { createApi } from "./api.ts";
@@ -33,6 +33,9 @@ import { createStorage } from "./storage.ts";
 import { readLastActivity } from "./transcript.ts";
 import { sweepUploadRoot } from "./uploads.ts";
 import { lastViewport } from "./viewport.ts";
+import { createVoiceEngine } from "./voice/engine.ts";
+import { createVoiceSettingsStore } from "./voice/store.ts";
+import { readTurn } from "./voice/turn-text.ts";
 import { attachWebSocketServer } from "./ws-attach.ts";
 import { startZombieReaper } from "./zombie-reaper.ts";
 
@@ -64,7 +67,13 @@ void (async () => {
   // recap sweep is live by default (RECAP_ENABLED=true, 60s interval); set RECAP_ENABLED=false to disable
   const attention = createAttentionStore({ dataDir: BOARD_DATA_DIR, read: readPane });
   attention.init(); // load attention.json once at startup (§3.2)
-  const poller = createPoller({ envs: ENVS, attention });
+  const voice = createVoiceEngine({
+    settings: createVoiceSettingsStore({ dataDir: BOARD_DATA_DIR }),
+    readTurn,
+    fetch: (url, init) => fetch(url, init),
+    keys: { openrouter: keyOf(process.env.OPENROUTER_API_KEY), soniox: keyOf(process.env.SONIOX_API_KEY) },
+  });
+  const poller = createPoller({ envs: ENVS, attention, onRegistry: (env, read, rows) => { voice.onRegistry(env, read, rows); } });
   // Continuous fleet mirror: subscribe before the first poll so no snapshot is missed.
   const mirror = createFleetMirror({ dataDir: BOARD_DATA_DIR });
   mirror.start(poller);
@@ -136,6 +145,7 @@ void (async () => {
     spawn,
     fleetRestore,
     diagnostics,
+    voice,
     // `sweep.refresh`, not `tick`: the operator's re-check must post-date the request, so it waits out
     // the run in flight and then runs once more with the version TTL bypassed.
     refreshDiagnostics: diagnosticsSweep.refresh,

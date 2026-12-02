@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 
 import {
   ATTENTION_MIN_WORK_MS, BOARD_DATA_DIR, BRIEF_ROOT, CHEAP_INTERVAL_MS, CORRAL_HOME,
-  FOCUS_TRANSLATION_ENABLED, intFromEnv,
+  FOCUS_TRANSLATION_ENABLED, intFromEnv, keyOf,
   LIST_TIMEOUT, RECAP_ENABLED, RECAP_INTERVAL_MS, RECAP_TAIL_BYTES,
   RECAP_READ_TIMEOUT_MS, RECAP_CONTENT_MAX, REMOTE_PROBE_ENABLED,
   TAB_RENAME_ENABLED, UPDATE_CHECK_ENABLED, ZOMBIE_REAP_GRACE_MS,
@@ -148,5 +148,12 @@ describe("shipped reaper defaults", () => {
     // console line at boot.
     expect(resolveReapGrace(ZOMBIE_REAP_GRACE_MS, CHEAP_INTERVAL_MS, LIST_TIMEOUT))
       .toEqual({ ms: ZOMBIE_REAP_GRACE_MS, message: null });
+  });
+});
+
+describe("keyOf", () => {
+  it("returns the trimmed key, and null for absent, empty or whitespace-only", () => {
+    expect(keyOf(" sk-1 \n")).toBe("sk-1");
+    expect([keyOf(undefined), keyOf(""), keyOf("  \t")]).toEqual([null, null, null]);
   });
 });

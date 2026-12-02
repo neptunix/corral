@@ -88,6 +88,7 @@ export function createPoller(opts: {
   tabRenameEnabled?: boolean;
   initialSweepDelayMs?: number;
   readRegistry?: (env: HerdrEnv) => Promise<RegistryRead>;
+  onRegistry?: (env: HerdrEnv, read: RegistryRead, rows: readonly SessionRow[]) => void;
 }): Poller {
   const list = opts.list ?? listSessions;
   const recapFn = opts.recap ?? readRecap;
@@ -247,6 +248,11 @@ export function createPoller(opts: {
   // separate "this session is gone" from "we could not look".
   function applyRegistry(env: HerdrEnv, read: RegistryRead): void {
     const rows = perEnv.get(env.id) ?? [];
+    try {
+      opts.onRegistry?.(env, read, rows);
+    } catch (err) {
+      console.warn(`[registry] onRegistry hook threw: env=${env.id} err=${err instanceof Error ? err.message : String(err)}`);
+    }
     const latest = pickLatest(read.records);
     let changed = false;
 

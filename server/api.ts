@@ -22,6 +22,7 @@ import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import { emptyDiagnostics } from "@shared/diagnostics-schema";
 import type { AttentionMap, PaneRead, SessionRow, Snapshot } from "@shared/schema";
 import { MoveTaskRequestSchema, UPLOAD_MAX_BYTES } from "@shared/schema";
+import { emptyVoiceFrame, type VoiceFrame } from "@shared/voice-schema";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -47,12 +48,15 @@ import { writeRemoteFile } from "./remote-write.ts";
 import { isSessionBound, linkBindsSession, resolveLinkIndex } from "./session-binding.ts";
 import { composeSessionName, fallbackNamePrefix, NAME_MAX, sanitizeSlug, slugify } from "./spawn.ts";
 import type { SpawnOpts, SpawnResult } from "./spawn.ts";
+import { createCoalescingSender } from "./sse-sender.ts";
 import { aggregateAccounts } from "./statusline.ts";
 import type { Storage } from "./storage.ts";
 import { appendLogEntry, resolveLogSource, resolveWriter, sessionRef, stampSystem } from "./task-log.ts";
 import { readLastActivity, readSessionCwd } from "./transcript.ts";
 import { createTtlCache } from "./ttl-cache.ts";
 import { sanitizeUploadName, writeUploadFile } from "./uploads.ts";
+import type { VoiceEngine } from "./voice/engine.ts";
+import { createVoiceRoutes } from "./voice/routes.ts";
 import type { PaneIdentity } from "./whoami.ts";
 import { buildWhoami, resolveSelf, resolveSelfViaPane } from "./whoami.ts";
 import { PANE_RE } from "./ws-attach-guard.ts";
@@ -106,7 +110,7 @@ function buildUnassigned(storage: Storage | undefined, snapshot: Snapshot): Sess
     (s.sessionId === null || !assignedSessions.has(`${s.env}:${s.sessionId}`)));
 }
 
-function buildBoardState(board: Board, storage: Storage, snapshot: Snapshot, attention: AttentionMap, diagnostics: DiagnosticsSnapshot): BoardState {
+function buildBoardState(board: Board, storage: Storage, snapshot: Snapshot, attention: AttentionMap, diagnostics: DiagnosticsSnapshot, voice: VoiceFrame): BoardState {
   const index = buildLiveIndex(snapshot.sessions);
 
   // `log` is destructured OUT rather than the other fields being listed in: this frame goes to every
@@ -187,6 +191,7 @@ function buildBoardState(board: Board, storage: Storage, snapshot: Snapshot, att
     // `/api/state?board=…` response, which is the one path the web actually fetches. Omitted, the field
     // would arrive as the schema's all-zero default — a green rail asserting health nobody measured.
     diagnostics,
+    voice,
   };
 }
 
@@ -354,6 +359,7 @@ export function createApi(opts: {
   // has looked", never as "all clear" — and both diagnostics routes answer 503.
   diagnostics?: DiagnosticsStore;
   refreshDiagnostics?: () => Promise<void>;
+  voice?: VoiceEngine;
 }): Hono {
   const read = opts.read ?? readPane;
   const listWs = opts.listWorkspaces ?? listWorkspaces;
@@ -375,6 +381,7 @@ export function createApi(opts: {
   // CLAMPED lines so distinct line counts stay independent.
   const readCache = createTtlCache<PaneRead>({ ttlMs: READ_CACHE_TTL_MS });
   const diagnosticsSnapshot = (): DiagnosticsSnapshot => opts.diagnostics?.snapshot() ?? emptyDiagnostics();
+  const voiceFrame = (): VoiceFrame => opts.voice?.frame() ?? emptyVoiceFrame();
   // When the last refresh FINISHED, per createApi instance. Measured from the end of the work so the
   // floor spaces out sweeps rather than requests.
   let lastRefreshAt = 0;
@@ -429,7 +436,7 @@ export function createApi(opts: {
     if (boardId !== undefined && opts.storage !== undefined) {
       const board = opts.storage.getBoard(boardId);
       if (board === null) return c.json({ error: { code: "not_found" } }, 404);
-      return c.json(buildBoardState(board, opts.storage, opts.poller.getSnapshot(), opts.poller.getAttention(), diagnosticsSnapshot()));
+      return c.json(buildBoardState(board, opts.storage, opts.poller.getSnapshot(), opts.poller.getAttention(), diagnosticsSnapshot(), voiceFrame()));
     }
     return c.json(opts.poller.getSnapshot());
   });
@@ -553,6 +560,8 @@ export function createApi(opts: {
     return c.json(diagnosticsSnapshot());
   });
 
+  if (opts.voice !== undefined) app.route("/api/voice", createVoiceRoutes(opts.voice));
+
   app.get("/api/stream", (c) => {
     // Reverse proxies buffer responses by default (nginx's `proxy_buffering on`): they forward only
     // FULL buffers and hold the trailing partial one — which is exactly where an SSE frame's
@@ -564,7 +573,6 @@ export function createApi(opts: {
     c.header("X-Accel-Buffering", "no");
     return streamSSE(c, async (stream) => {
       const boardId = new URL(c.req.url).searchParams.get("board") ?? undefined;
-      let writing = false;
 
       // Every frame must parse under the client's StreamFrameSchema (useEventSource silently drops
       // frames that don't). No/unknown board → the GlobalState shape, NOT a bare Snapshot, so the
@@ -572,26 +580,27 @@ export function createApi(opts: {
       function buildPayload(s: Snapshot): BoardState | GlobalState {
         if (boardId !== undefined && opts.storage !== undefined) {
           const board = opts.storage.getBoard(boardId);
-          if (board !== null) return buildBoardState(board, opts.storage, s, opts.poller.getAttention(), diagnosticsSnapshot());
+          if (board !== null) return buildBoardState(board, opts.storage, s, opts.poller.getAttention(), diagnosticsSnapshot(), voiceFrame());
         }
-        return { unassigned: buildUnassigned(opts.storage, s), envs: s.envs, attention: opts.poller.getAttention(), accounts: aggregateAccounts(s.sessions), diagnostics: diagnosticsSnapshot() };
+        return { unassigned: buildUnassigned(opts.storage, s), envs: s.envs, attention: opts.poller.getAttention(), accounts: aggregateAccounts(s.sessions), diagnostics: diagnosticsSnapshot(), voice: voiceFrame() };
       }
 
-      const send = (s: Snapshot): void => {
-        if (writing) return;
-        writing = true;
-        void stream
-          .writeSSE({ data: JSON.stringify(buildPayload(s)) })
-          .catch(() => {
-            unsubscribe();
-          })
-          .finally(() => {
-            writing = false;
-          });
+      const sender = createCoalescingSender<Snapshot>(
+        (s) => stream.writeSSE({ data: JSON.stringify(buildPayload(s)) }),
+        () => opts.poller.getSnapshot(),
+        () => { release(); },
+      );
+      const unsubscribeSnapshot = opts.poller.onSnapshot((s) => { sender.send(s); });
+      const unsubscribeVoice = opts.voice?.subscribe(() => { sender.send(opts.poller.getSnapshot()); });
+      const closeListener = opts.voice?.listenerOpened();
+      const release = (): void => {
+        sender.close();
+        unsubscribeSnapshot();
+        unsubscribeVoice?.();
+        closeListener?.();
       };
-      const unsubscribe = opts.poller.onSnapshot(send);
-      stream.onAbort(unsubscribe);
-      send(opts.poller.getSnapshot());
+      stream.onAbort(release);
+      sender.send(opts.poller.getSnapshot());
       while (!stream.aborted) await stream.sleep(30000);
     });
   });
