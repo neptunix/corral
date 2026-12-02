@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -39,6 +39,22 @@ describe("voice settings store", () => {
     expect(store.get().sessions).toEqual({ s2: true });
     await store.carry("s1", "s3");
     expect(store.get().sessions).toEqual({ s2: true });
+  });
+
+  it("concurrent mutations all land in memory and on disk", async () => {
+    const dir = tmp();
+    const store = createVoiceSettingsStore({ dataDir: dir });
+    await Promise.all([store.setSession("a", true), store.setSession("b", true)]);
+    expect(store.get().sessions).toEqual({ a: true, b: true });
+    expect(createVoiceSettingsStore({ dataDir: dir }).get().sessions).toEqual({ a: true, b: true });
+  });
+
+  it("a failed write leaves get() unchanged", async () => {
+    const dir = tmp();
+    mkdirSync(path.join(dir, "voice.json.tmp"));
+    const store = createVoiceSettingsStore({ dataDir: dir });
+    await expect(store.setMaster(true)).rejects.toThrow();
+    expect(store.get().enabled).toBe(false);
   });
 
   it("invalid file falls back to defaults with one warning", () => {

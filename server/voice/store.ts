@@ -34,24 +34,27 @@ export function createVoiceSettingsStore(opts: { dataDir: string }): VoiceSettin
   const filePath = path.join(opts.dataDir, "voice.json");
   let settings = load(filePath);
 
-  async function update(next: VoiceSettings): Promise<void> {
-    settings = next;
-    const data = JSON.stringify(next);
-    await withMutex(filePath, () => { writeAtomic(filePath, data); });
+  // Reducer runs inside the mutex on the freshest state; returning `cur` skips the write.
+  function update(reduce: (cur: VoiceSettings) => VoiceSettings): Promise<void> {
+    return withMutex(filePath, () => {
+      const next = reduce(settings);
+      if (next === settings) return;
+      writeAtomic(filePath, JSON.stringify(next));
+      settings = next;
+    });
+  }
+
+  function withoutSession(cur: VoiceSettings, id: string): VoiceSettings["sessions"] {
+    return Object.fromEntries(Object.entries(cur.sessions).filter(([k]) => k !== id));
   }
 
   return {
     get: () => settings,
-    setMaster: (on) => update({ ...settings, enabled: on }),
-    setMode: (m) => update({ ...settings, mode: m }),
-    setSession: (id, on) => {
-      const { [id]: _removed, ...rest } = settings.sessions;
-      return update({ ...settings, sessions: on ? { ...rest, [id]: true } : rest });
-    },
-    carry: async (fromId, toId) => {
-      if (settings.sessions[fromId] !== true) return;
-      const { [fromId]: _removed, ...rest } = settings.sessions;
-      await update({ ...settings, sessions: { ...rest, [toId]: true } });
-    },
+    setMaster: (on) => update((cur) => ({ ...cur, enabled: on })),
+    setMode: (m) => update((cur) => ({ ...cur, mode: m })),
+    setSession: (id, on) => update((cur) => ({ ...cur, sessions: on ? { ...cur.sessions, [id]: true } : withoutSession(cur, id) })),
+    carry: (fromId, toId) => update((cur) => (
+      cur.sessions[fromId] === true ? { ...cur, sessions: { ...withoutSession(cur, fromId), [toId]: true } } : cur
+    )),
   };
 }
