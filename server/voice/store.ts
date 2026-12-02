@@ -1,5 +1,5 @@
 import { VoiceModeSchema, type VoiceMode } from "@shared/voice-schema";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 
@@ -39,6 +39,7 @@ export function createVoiceSettingsStore(opts: { dataDir: string }): VoiceSettin
     return withMutex(filePath, () => {
       const next = reduce(settings);
       if (next === settings) return;
+      mkdirSync(opts.dataDir, { recursive: true });
       writeAtomic(filePath, JSON.stringify(next));
       settings = next;
     });

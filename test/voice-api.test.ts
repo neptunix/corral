@@ -109,6 +109,20 @@ describe("voice routes", () => {
   });
 });
 
+describe("voice routes sit behind the host guard", () => {
+  it("rejects a non-loopback Host on a GET and a POST route", async () => {
+    const { engine, calls } = fakeEngine();
+    const app = createApi({ poller, envs: ENVIRONMENTS, voice: engine });
+    const get = await app.request("/api/voice/entries/e1", { headers: { host: "evil.com" } });
+    expect(get.status).toBe(403);
+    const postRes = await app.request("/api/voice/master", {
+      method: "POST", headers: { host: "evil.com", "content-type": "application/json" }, body: JSON.stringify({ enabled: true }),
+    });
+    expect(postRes.status).toBe(403);
+    expect(calls.setMaster).not.toHaveBeenCalled();
+  });
+});
+
 describe("voice on the stream", () => {
   async function firstFrame(res: Response): Promise<unknown> {
     const reader = res.body?.getReader();

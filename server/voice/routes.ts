@@ -38,12 +38,12 @@ export function createVoiceRoutes(engine: VoiceEngine): Hono {
   });
   app.get("/entries/:id", (c) => {
     const text = engine.entryText(c.req.param("id"));
-    if (text === null) return c.json({ error: { code: "not-found", message: "unknown entry" } }, 404);
+    if (text === null) return c.json({ error: { code: "not_found", message: "unknown entry" } }, 404);
     return c.json({ text });
   });
   app.get("/clip/:id", (c) => {
     const clip = engine.clip(c.req.param("id"));
-    if (clip === null) return c.json({ error: { code: "not-found", message: "unknown clip" } }, 404);
+    if (clip === null) return c.json({ error: { code: "not_found", message: "unknown clip" } }, 404);
     return c.body(new Uint8Array(clip.audio), 200, { "Content-Type": clip.mime });
   });
 

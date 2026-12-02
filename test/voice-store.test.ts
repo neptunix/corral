@@ -15,7 +15,7 @@ describe("voice settings store", () => {
   });
 
   it("setSession persists and reloads", async () => {
-    const dir = tmp();
+    const dir = path.join(tmp(), "not-yet-created");
     const store = createVoiceSettingsStore({ dataDir: dir });
     await store.setSession("s1", true);
     expect(createVoiceSettingsStore({ dataDir: dir }).get().sessions.s1).toBe(true);
