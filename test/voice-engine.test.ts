@@ -77,7 +77,6 @@ async function setup(o: {
   let n = 0;
   const engine = createVoiceEngine({
     settings: store,
-    envs: [ENV],
     readTurn: (_env, sessionId) => {
       readCalls.set(sessionId, (readCalls.get(sessionId) ?? 0) + 1);
       const queue = scripts.get(sessionId) ?? [];
@@ -437,6 +436,58 @@ describe("voice engine", () => {
     expect(wire).not.toContain(SONIOX_KEY);
     expect(wire).not.toContain(OPENROUTER_KEY);
     expect(frame.entries[0]?.note).toContain("voice failed");
+  });
+
+  it("awaiting is dropped", async () => {
+    const h = await seeded();
+    await finish(h, 2, { kind: "awaiting", lastAssistantId: "m0" });
+    expect(h.engine.frame().entries).toEqual([]);
+    expect(h.readCalls.get("s1")).toBe(2);
+    expect(h.chatCalls.length + h.ttsCalls.length).toBe(0);
+  });
+
+  it("no TTS key → ready without audio, browser speech note, no TTS fetch", async () => {
+    const h = await seeded({ mode: "verbatim", keys: { openrouter: null, soniox: null } });
+    await finish(h, 2, reply("m1"));
+    expect(h.engine.frame().entries[0]).toMatchObject({ state: "ready", hasAudio: false });
+    expect(h.engine.frame().entries[0]?.note).toContain("browser speech");
+    expect(h.engine.entryText("e1")).toBe("Tab: All done.");
+    expect(h.ttsCalls).toHaveLength(0);
+  });
+
+  it("a reply equal to the seeded lastAssistantId is not spoken", async () => {
+    const h = await setup({ sessions: [], mode: "verbatim" });
+    h.engine.listenerOpened();
+    h.say("s1", { kind: "awaiting", lastAssistantId: "m0" });
+    h.feed([rec("s1", { status: "busy" })]);
+    await settle();
+    await h.engine.setSession("s1", true);
+    await settle();
+    await finish(h, 2, reply("m0"));
+    expect(h.engine.frame().entries).toEqual([]);
+  });
+
+  it("summary failure note never carries a key", async () => {
+    const h = await seeded();
+    h.handlers.chat = () => Promise.reject(new Error(`network down for ${OPENROUTER_KEY}`));
+    await finish(h, 2, reply("m1"));
+    const note = h.engine.frame().entries[0]?.note ?? "";
+    expect(note).toContain("summary failed");
+    expect(note).not.toContain(OPENROUTER_KEY);
+  });
+
+  it("master off at first sighting reads nothing; master on seeds the session", async () => {
+    const h = await setup({ master: false, mode: "verbatim" });
+    h.engine.listenerOpened();
+    h.say("s1", reply("m0"));
+    h.feed([rec("s1")]);
+    await settle();
+    expect(h.readCalls.get("s1") ?? 0).toBe(0);
+    await h.engine.setMaster(true);
+    await settle();
+    expect(h.readCalls.get("s1")).toBe(1);
+    await finish(h, 2, reply("m0"));
+    expect(h.engine.frame().entries).toEqual([]);
   });
 
   it("subscribers hear every state change and can unsubscribe", async () => {

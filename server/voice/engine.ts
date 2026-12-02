@@ -36,7 +36,6 @@ export interface VoiceEngine {
 
 export function createVoiceEngine(opts: {
   settings: VoiceSettingsStore;
-  envs: readonly HerdrEnv[];
   readTurn: (env: HerdrEnv, sessionId: string) => Promise<TurnRead>;
   fetch: FetchFn;
   keys: { openrouter: string | null; soniox: string | null };
@@ -55,7 +54,7 @@ export function createVoiceEngine(opts: {
       try { cb(); } catch (err) { warn("subscriber failed", err); }
     }
   };
-  const history = createVoiceHistory(VOICE_HISTORY_MAX, notify);
+  const history = createVoiceHistory(VOICE_HISTORY_MAX, notify, redact);
 
   const envState = new Map<string, { state: TurnState; panes: ReadonlyMap<string, string> }>();
   const sessionEnv = new Map<string, HerdrEnv>();
@@ -97,7 +96,8 @@ export function createVoiceEngine(opts: {
   }
 
   function startSeed(env: HerdrEnv, sessionId: string): void {
-    if (opts.settings.get().sessions[sessionId] !== true) return;
+    const s = opts.settings.get();
+    if (!s.enabled || s.sessions[sessionId] !== true) return;
     const token = Symbol(sessionId);
     seedState.set(sessionId, "pending");
     const done = readSafe(env, sessionId).then((read) => {
@@ -153,7 +153,7 @@ export function createVoiceEngine(opts: {
       if (entry.state === "generating") history.ready(entry, { text, note, clip: { audio: out.audio, mime: out.mime } });
     } catch (err) {
       if (entry.state !== "generating") return;
-      const msg = redact(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
       history.ready(entry, { text, note: joinNotes(note, `voice failed: ${msg}, browser speech`), clip: null });
     }
   }
@@ -174,9 +174,9 @@ export function createVoiceEngine(opts: {
       rendered = stripMarkdown(turn.response) === ""
         ? { text: "", note: null }
         : await renderSpoken({ mode: opts.settings.get().mode, summarizer, turn, maxChars, entrySignal: entry.controller.signal });
-    } catch {
+    } catch (err) {
       // renderSpoken only rethrows when the entry signal aborted, i.e. the operator turned voice off.
-      history.skip(entry, "voice turned off");
+      history.skip(entry, entry.controller.signal.aborted ? "voice turned off" : `voice failed: ${err instanceof Error ? err.message : String(err)}`);
       return;
     }
     if (entry.state !== "generating") return;

@@ -28,12 +28,13 @@ export interface VoiceHistory {
   skip(entry: VoiceEntry, note: string): void;
 }
 
-export function createVoiceHistory(max: number, notify: () => void): VoiceHistory {
+export function createVoiceHistory(max: number, notify: () => void, scrub: (note: string) => string): VoiceHistory {
+  const clean = (note: string | null): string | null => (note === null ? null : scrub(note));
   let entries: VoiceEntry[] = [];
 
   return {
     add(init) {
-      const entry: VoiceEntry = { ...init, controller: new AbortController(), state: "generating", text: null, clip: null };
+      const entry: VoiceEntry = { ...init, note: clean(init.note), controller: new AbortController(), state: "generating", text: null, clip: null };
       entries = [...entries, entry].slice(-max);
       notify();
       return entry;
@@ -48,13 +49,13 @@ export function createVoiceHistory(max: number, notify: () => void): VoiceHistor
     ready(entry, done) {
       entry.state = "ready";
       entry.text = done.text;
-      entry.note = done.note;
+      entry.note = clean(done.note);
       entry.clip = done.clip;
       notify();
     },
     skip(entry, note) {
       entry.state = "skipped";
-      entry.note = note;
+      entry.note = clean(note);
       entry.clip = null;
       entry.controller.abort();
       notify();
