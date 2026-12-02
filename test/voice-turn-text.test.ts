@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HerdrEnv } from "../environments.ts";
+import type { ExecFn } from "../server/herdr.ts";
 import { extractTurn, readTurn } from "../server/voice/turn-text.ts";
 
 type Block = Record<string, unknown>;
@@ -56,6 +57,13 @@ describe("extractTurn", () => {
     expect(extractTurn(tail(user("a"), asst("msg_1", [text("x"), toolUse], "tool_use")))).toEqual({ kind: "incomplete", lastAssistantId: "msg_1" });
     expect(extractTurn(tail(asst("msg_1", [text("x")], null)))).toEqual({ kind: "incomplete", lastAssistantId: "msg_1" });
     expect(extractTurn(tail(asst("msg_1", [text("x")], "tool_use")))).toEqual({ kind: "incomplete", lastAssistantId: "msg_1" });
+  });
+
+  it("decides finish from the last line of the final id, not the first", () => {
+    const done = extractTurn(tail(asst("msg_1", [text("a")], null), asst("msg_1", [text("b")], "end_turn")));
+    expect(done).toMatchObject({ kind: "reply", turn: { response: "a\nb" } });
+    const cut = extractTurn(tail(asst("msg_1", [text("a")], "end_turn"), asst("msg_1", [toolUse], "tool_use")));
+    expect(cut).toEqual({ kind: "incomplete", lastAssistantId: "msg_1" });
   });
 
   it("incomplete when the final message has no text", () => {
@@ -141,8 +149,15 @@ describe("readTurn", () => {
     expect(await readTurn(none.env, none.sessionId)).toEqual({ kind: "unreadable" });
     const empty = envWith("");
     expect(await readTurn(empty.env, empty.sessionId)).toEqual({ kind: "unreadable" });
-    const failing = (): Promise<never> => Promise.reject(new Error("boom"));
+  });
+
+  it("unreadable when reading the tail throws", async () => {
     const remote: HerdrEnv = { id: "r", label: "R", kind: "remote", sshHost: "h", socket: "~/s", herdrBin: "~/h", claudeConfigDirs: ["~/c"], spawnCommand: "claude", repos: {} };
-    expect(await readTurn(remote, randomUUID(), failing)).toEqual({ kind: "unreadable" });
+    const sessionId = randomUUID();
+    const exec: ExecFn = (_file, args) =>
+      args.some((a) => a.startsWith("tail "))
+        ? Promise.reject(new Error("ssh dropped"))
+        : Promise.resolve({ stdout: `~/c/projects/p/${sessionId}.jsonl\n`, stderr: "" });
+    expect(await readTurn(remote, sessionId, exec)).toEqual({ kind: "unreadable" });
   });
 });
