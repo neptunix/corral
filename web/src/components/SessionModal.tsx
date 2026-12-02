@@ -460,7 +460,7 @@ export function SessionModal({
     el.addEventListener("mousedown", onSelectStart, true);
     const selSub = term.onSelectionChange(() => {
       const startCol = blockSelect ? 0 : (term.getSelectionPosition()?.start.x ?? 0);
-      const s = cleanSelection(term.getSelection(), startCol);
+      const s = cleanSelection(term.getSelection(), startCol, blockSelect ? Infinity : term.cols);
       if (s.length > 0) void navigator.clipboard.writeText(s).catch(() => undefined);
     });
 

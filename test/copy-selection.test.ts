@@ -55,3 +55,38 @@ describe("cleanSelection", () => {
     expect(cleanSelection("  a  \r\n  b", 0)).toBe("a\nb");
   });
 });
+
+describe("cleanSelection rejoins rows Claude Code wrapped", () => {
+  const cols = 20;
+
+  it("joins a row whose next word would not have fit", () => {
+    expect(cleanSelection("  aaaa bbbb cccc\n  dddd eeee", 0, cols)).toBe("aaaa bbbb cccc dddd eeee");
+  });
+
+  it("keeps a break when the next word would have fit", () => {
+    expect(cleanSelection("  aaaa bbbb\n  cccc", 0, cols)).toBe("aaaa bbbb\ncccc");
+  });
+
+  it("joins wrapped quote rows and drops the bar of the continuation", () => {
+    expect(cleanSelection("  ▎ aaaa bbbb cccc\n  ▎ dddd", 0, cols)).toBe("aaaa bbbb cccc dddd");
+  });
+
+  it("joins a list item's continuation but not the next item", () => {
+    expect(cleanSelection("  - aaaa bbbb cccc\n    dddd\n  - eeee ffff gggg\n  - hhhh", 0, cols))
+      .toBe("- aaaa bbbb cccc dddd\n- eeee ffff gggg\n- hhhh");
+  });
+
+  it("does not join across a quote boundary", () => {
+    expect(cleanSelection("  aaaa bbbb cccc\n  ▎ dddd", 0, cols)).toBe("aaaa bbbb cccc\n▎ dddd");
+  });
+
+  it("rejoins a paragraph wrapped at a real pane width", () => {
+    const first = "Paragraph one. The quick brown fox jumps over the lazy dog while the careful reviewer reads every line of the long paragraph twice, checking that nothing was lost between the rows of the";
+    const second = "terminal and that each word arrives once.";
+    expect(cleanSelection(`  ${first}\n  ${second}\n\n  Short line.`, 0, 190)).toBe(`${first} ${second}\n\nShort line.`);
+  });
+
+  it("measures a first row that starts mid-row from its start column", () => {
+    expect(cleanSelection("bbbb cccc\n  dddd", 7, cols)).toBe("bbbb cccc dddd");
+  });
+});
