@@ -33,6 +33,24 @@ describe("cleanSelection", () => {
     expect(cleanSelection(" Yes\n  Why", 1)).toBe("Yes\nWhy");
   });
 
+  it("strips the quote bar when every non-blank line carries it", () => {
+    const text = "  ▎ First paragraph.   \n  ▎\n  ▎ Second, with\n  ▎   an indented line\n";
+    expect(cleanSelection(text, 0)).toBe("First paragraph.\n\nSecond, with\n  an indented line\n");
+  });
+
+  it("keeps the quote bar when a line lacks it", () => {
+    expect(cleanSelection("▎ quoted\nplain", 0)).toBe("▎ quoted\nplain");
+  });
+
+  it("keeps a bar that is not followed by a space", () => {
+    expect(cleanSelection("▎x\n▎y", 0)).toBe("▎x\n▎y");
+  });
+
+  it("strips the quote bar under a first line that starts mid-row", () => {
+    expect(cleanSelection("tail of a line\n  ▎ next\n  ▎ last", 10)).toBe("tail of a line\nnext\nlast");
+    expect(cleanSelection("▎ from the bar\n  ▎ next", 2)).toBe("from the bar\nnext");
+  });
+
   it("normalises CRLF", () => {
     expect(cleanSelection("  a  \r\n  b", 0)).toBe("a\nb");
   });
