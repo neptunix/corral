@@ -86,6 +86,24 @@ describe("cleanSelection rejoins rows Claude Code wrapped", () => {
     expect(cleanSelection(`  ${first}\n  ${second}\n\n  Short line.`, 0, 190)).toBe(`${first} ${second}\n\nShort line.`);
   });
 
+  it("rejoins a paragraph wrapped over three rows", () => {
+    expect(cleanSelection("  aaaa bbbb cccc\n  dddd eeee ffff\n  gggg", 0, cols)).toBe("aaaa bbbb cccc dddd eeee ffff gggg");
+  });
+
+  it("keeps a hard break before a long token when the row ends far from the edge", () => {
+    const code = "  const x = someFunction(argumentNumberOne, argumentNumberTwo);\n  someOtherCall();";
+    expect(cleanSelection(code, 0, 75)).toBe("const x = someFunction(argumentNumberOne, argumentNumberTwo);\nsomeOtherCall();");
+  });
+
+  it("keeps a row longer than the pane, which xterm already joined", () => {
+    expect(cleanSelection("  aaaa bbbb cccc dddd eeee\n  ffff", 0, cols)).toBe("aaaa bbbb cccc dddd eeee\nffff");
+  });
+
+  it("keeps table and tool-output rows apart", () => {
+    expect(cleanSelection("  │ aaaa │ bbbb cc │\n  ├──────┼─────────┤", 0, cols)).toBe("│ aaaa │ bbbb cc │\n├──────┼─────────┤");
+    expect(cleanSelection("  ⎿ aaaa bbbb cccc\n    dddd", 0, cols)).toBe("⎿ aaaa bbbb cccc\n  dddd");
+  });
+
   it("measures a first row that starts mid-row from its start column", () => {
     expect(cleanSelection("bbbb cccc\n  dddd", 7, cols)).toBe("bbbb cccc dddd");
   });
