@@ -26,11 +26,15 @@ export function detectTurns(
 ): TurnResult & { panes: ReadonlyMap<string, string> } {
   const latest = pickLatest(records);
   const panes = new Map<string, string>();
-  for (const row of rows) {
-    if (row.sessionId !== null) panes.set(`${envId}:${row.paneId}`, row.sessionId);
-  }
   const paneKeyOf = new Map<string, string>();
-  for (const [key, sessionId] of panes) paneKeyOf.set(sessionId, key);
+  for (const row of rows) {
+    if (row.sessionId === null) continue;
+    const key = `${envId}:${row.paneId}`;
+    paneKeyOf.set(row.sessionId, key);
+    // An untracked id must not advance the mapping, or the later first sighting finds from === to.
+    const mapped = latest.has(row.sessionId) ? row.sessionId : prevPanes.get(key);
+    if (mapped !== undefined) panes.set(key, mapped);
+  }
 
   const state = new Map<string, RegistryRecord>();
   const candidates: TurnCandidate[] = [];
@@ -54,9 +58,9 @@ export function detectTurns(
     if (next.status === "idle" && !recordsEqual(before, next)) emit("finished");
   }
 
-  const present = new Set(panes.values());
+  const present = new Set(paneKeyOf.keys());
   const paneMoves: { from: string; to: string }[] = [];
-  for (const [key, to] of panes) {
+  for (const [to, key] of paneKeyOf) {
     const from = prevPanes.get(key);
     // A /clear: same pane, brand-new session, old one gone. Both still present means herdr reshuffled pane ids.
     if (from !== undefined && from !== to && firstSightings.includes(to) && !present.has(from)) paneMoves.push({ from, to });

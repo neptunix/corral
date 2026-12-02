@@ -78,4 +78,27 @@ describe("detectTurns", () => {
     expect(out.firstSightings).toEqual(["new"]);
     expect([...out.state.keys()]).toEqual(["new"]);
   });
+
+  it("a /clear whose row arrives before its record is reported once the record appears", () => {
+    const prev = stateOf(rec("old", { status: "idle" }));
+    const first = detectTurns(prev, new Map([["local:p1", "old"]]), [], [row("p1", "new")], "local");
+    expect(first.paneMoves).toEqual([]);
+    expect(first.firstSightings).toEqual([]);
+    const second = detectTurns(first.state, first.panes, [rec("new", { status: "idle" })], [row("p1", "new")], "local");
+    expect(second.paneMoves).toEqual([{ from: "old", to: "new" }]);
+  });
+
+  it("a new session in a pane while the old id is still on another row emits no paneMove", () => {
+    const prev = stateOf(rec("old", { status: "idle" }));
+    const out = detectTurns(prev, new Map([["local:p1", "old"]]), [rec("old", { status: "idle" }), rec("new", { status: "idle" })], [row("p1", "new"), row("p2", "old")], "local");
+    expect(out.firstSightings).toEqual(["new"]);
+    expect(out.paneMoves).toEqual([]);
+  });
+
+  it("a row whose sessionId has no record emits no candidate and is not a first sighting", () => {
+    const out = detectTurns(new Map(), new Map(), [], [row("p1", "s1")], "local");
+    expect(out.candidates).toEqual([]);
+    expect(out.firstSightings).toEqual([]);
+    expect(out.state.size).toBe(0);
+  });
 });
