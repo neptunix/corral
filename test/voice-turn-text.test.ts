@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HerdrEnv } from "../environments.ts";
 import type { ExecFn } from "../server/herdr.ts";
@@ -31,6 +31,14 @@ describe("extractTurn", () => {
   it("ignores tool_use and thinking blocks", () => {
     expect(extractTurn(tail(asst("msg_1", [thinking, text("done")])))).toMatchObject({ kind: "reply", turn: { response: "done" } });
     expect(extractTurn(tail(asst("msg_1", [text("done"), toolUse])))).toEqual({ kind: "incomplete", lastAssistantId: "msg_1" });
+  });
+
+  it.each([
+    ["a block with no type", { text: "stray" }],
+    ["a block whose text is a number", { type: "text", text: 7 }],
+  ])("%s costs only that block, not the line or the final message", (_name, bad) => {
+    const r = extractTurn(tail(user("q"), asst("msg_1", [text("old")]), asst("msg_2", [bad, text("final")])));
+    expect(r).toMatchObject({ kind: "reply", turn: { messageId: "msg_2", response: "final" } });
   });
 
   it("prompt skips tool_result user records", () => {
@@ -142,6 +150,21 @@ describe("readTurn", () => {
   it("reads the final reply from a local transcript", async () => {
     const { env, sessionId } = envWith(tail(user("q"), asst("msg_1", [text("a")])));
     expect(await readTurn(env, sessionId)).toMatchObject({ kind: "reply", turn: { messageId: "msg_1" } });
+  });
+
+  it("logs a failed read with the session id and message, never content", async () => {
+    const remote: HerdrEnv = { id: "r", label: "R", kind: "remote", sshHost: "h", socket: "~/s", herdrBin: "~/h", claudeConfigDirs: ["~/c"], spawnCommand: "claude", repos: {} };
+    const sessionId = randomUUID();
+    const exec: ExecFn = (_file, args) =>
+      args.some((a) => a.startsWith("tail "))
+        ? Promise.reject(new Error("ssh dropped"))
+        : Promise.resolve({ stdout: `~/c/projects/p/${sessionId}.jsonl\n`, stderr: "" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await readTurn(remote, sessionId, exec)).toEqual({ kind: "unreadable" });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain(sessionId);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("ssh dropped");
+    warn.mockRestore();
   });
 
   it("unreadable when there is no transcript, an empty one, or the lookup throws", async () => {

@@ -186,6 +186,7 @@ export function createVoiceEngine(opts: {
   async function handleFinished(env: HerdrEnv, candidate: TurnCandidate, name: string): Promise<void> {
     const id = candidate.sessionId;
     if (!open(id)) return;
+    const hadListener = listeners > 0;
     await seedSettled(id);
     for (let attempt = 0; ; attempt += 1) {
       if (!open(id)) return;
@@ -197,7 +198,7 @@ export function createVoiceEngine(opts: {
         if (read.turn.messageId === lastSpoken.get(id)) return;
         // Advances before the listener gate: a turn finished with no tab open must never be spoken later.
         lastSpoken.set(id, read.turn.messageId);
-        if (listeners === 0) return;
+        if (!hadListener || listeners === 0) return;
         await speakReply(id, name, read.turn);
         return;
       }

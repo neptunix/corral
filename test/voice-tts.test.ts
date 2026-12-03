@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FetchFn } from "../server/diagnostics/update/github.ts";
-import { pickProvider, synthesize } from "../server/voice/tts.ts";
+import { MAX_AUDIO_BYTES, pickProvider, synthesize } from "../server/voice/tts.ts";
 
 interface Call { readonly url: string; readonly init: RequestInit; readonly body: string }
 
@@ -60,6 +60,35 @@ describe("synthesize", () => {
     expect(err).toBeInstanceOf(Error);
     expect(String(err)).toContain("402");
     expect(String(err)).not.toContain("or-secret");
+  });
+
+  it.each(["soniox", "openrouter"] as const)("%s: an empty 200 body throws like any provider failure", async (provider) => {
+    const { fetch } = recordingFetch(() => new Response(new Uint8Array(0), { status: 200 }));
+    const err = await synthesize({
+      provider, fetch, text: "hi", signal: new AbortController().signal, timeoutMs: 1000, cfg,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String(err)).toContain("no audio");
+  });
+
+  it("rejects a body past the cap, streamed or declared", async () => {
+    const big = new Uint8Array(MAX_AUDIO_BYTES + 1);
+    const streamed = recordingFetch(() => new Response(big, { status: 200 }));
+    const declared = recordingFetch(() => new Response(bytes, { status: 200, headers: { "content-length": String(MAX_AUDIO_BYTES + 1) } }));
+    for (const { fetch } of [streamed, declared]) {
+      const err = await synthesize({
+        provider: "soniox", fetch, text: "hi", signal: new AbortController().signal, timeoutMs: 1000, cfg,
+      }).catch((e: unknown) => e);
+      expect(String(err)).toContain("exceeds");
+    }
+  });
+
+  it("accepts a body exactly at the cap", async () => {
+    const { fetch } = recordingFetch(() => new Response(new Uint8Array(MAX_AUDIO_BYTES), { status: 200 }));
+    const out = await synthesize({
+      provider: "soniox", fetch, text: "hi", signal: new AbortController().signal, timeoutMs: 1000, cfg,
+    });
+    expect(out.audio.length).toBe(MAX_AUDIO_BYTES);
   });
 
   it("passes a signal that follows the entry signal", async () => {

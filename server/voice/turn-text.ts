@@ -29,6 +29,7 @@ const WRAPPER_TAGS = [
 ] as const;
 
 // Unmodelled keys are stripped, not rejected: a transcript line carries dozens we never read.
+// A malformed block decays to {} so it alone is lost, not the whole line.
 const lineSchema = z.object({
   type: z.string(),
   isSidechain: z.boolean().optional(),
@@ -39,7 +40,7 @@ const lineSchema = z.object({
       id: z.string().optional(),
       model: z.string().optional(),
       stop_reason: z.string().nullish(),
-      content: z.union([z.string(), z.array(z.object({ type: z.string(), text: z.string().optional() }))]).optional(),
+      content: z.union([z.string(), z.array(z.object({ type: z.string().optional(), text: z.string().optional() }).catch({}))]).optional(),
     })
     .optional(),
 });
@@ -128,7 +129,8 @@ export async function readTurn(env: HerdrEnv, sessionId: string, exec?: ExecFn):
     const file = await findTranscript(env, sessionId, exec);
     if (file === null) return { kind: "unreadable" };
     return extractTurn(await readTail(env, file, exec));
-  } catch {
+  } catch (err) {
+    console.warn(`[voice] transcript read failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
     return { kind: "unreadable" };
   }
 }

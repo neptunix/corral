@@ -143,6 +143,27 @@ describe("voice engine", () => {
     expect(h.engine.frame().entries).toHaveLength(1);
   });
 
+  it("a listener that appears while the read is pending does not get a turn that finished with none", async () => {
+    const h = await setup();
+    h.say("s1", reply("m0"));
+    h.feed([rec("s1")]);
+    await settle();
+    let release: (r: TurnRead) => void = () => undefined;
+    h.say("s1", new Promise<TurnRead>((resolve) => { release = resolve; }));
+    h.feed([rec("s1", { updatedAt: 2 })]);
+    await settle();
+    const close = h.engine.listenerOpened();
+    release(reply("m1"));
+    await settle();
+    expect(h.engine.frame().entries).toEqual([]);
+    expect(h.chatCalls.length + h.ttsCalls.length).toBe(0);
+    expect(close).toBeTypeOf("function");
+    await finish(h, 3, reply("m1"));
+    expect(h.engine.frame().entries).toEqual([]);
+    await finish(h, 4, reply("m2"));
+    expect(h.engine.frame().entries).toHaveLength(1);
+  });
+
   it("disabled session → no entry, fetch never called", async () => {
     const h = await setup({ sessions: [] });
     h.engine.listenerOpened();

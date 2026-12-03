@@ -560,7 +560,7 @@ export function createApi(opts: {
     return c.json(diagnosticsSnapshot());
   });
 
-  if (opts.voice !== undefined) app.route("/api/voice", createVoiceRoutes(opts.voice));
+  if (opts.voice !== undefined) app.route("/api/voice", createVoiceRoutes(opts.voice, allowedOrigins));
 
   app.get("/api/stream", (c) => {
     // Reverse proxies buffer responses by default (nginx's `proxy_buffering on`): they forward only

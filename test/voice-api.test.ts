@@ -39,8 +39,13 @@ function fakeEngine(frame: VoiceFrame = emptyVoiceFrame()) {
   return { engine, state, calls };
 }
 
-const post = (app: ReturnType<typeof createApi>, path: string, body: unknown) =>
-  app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const ORIGIN = "http://localhost:5173";
+const post = (app: ReturnType<typeof createApi>, path: string, body: unknown, origin: string | null = ORIGIN) =>
+  app.request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(origin === null ? {} : { origin }) },
+    body: JSON.stringify(body),
+  });
 
 const until = async (cond: () => boolean): Promise<void> => {
   for (let i = 0; i < 200 && !cond(); i += 1) await new Promise<void>((r) => { setTimeout(r, 5); });
@@ -79,7 +84,7 @@ describe("voice routes", () => {
   it("rejects a non-JSON body with 400", async () => {
     const { engine } = fakeEngine();
     const res = await createApi({ poller, envs: ENVIRONMENTS, voice: engine })
-      .request("/api/voice/master", { method: "POST", body: "nope" });
+      .request("/api/voice/master", { method: "POST", headers: { origin: ORIGIN }, body: "nope" });
     expect(res.status).toBe(400);
   });
 
@@ -106,6 +111,38 @@ describe("voice routes", () => {
     expect((await post(app, "/api/voice/master", { enabled: true })).status).toBe(404);
     expect((await app.request("/api/voice/entries/e1")).status).toBe(404);
     expect((await app.request("/api/voice/clip/e1")).status).toBe(404);
+  });
+});
+
+describe("voice POSTs are gated on Origin", () => {
+  const cases = [
+    ["/api/voice/master", { enabled: true }],
+    ["/api/voice/mode", { mode: "verbatim" }],
+    ["/api/voice/session", { sessionId: "s1", enabled: true }],
+  ] as const;
+
+  it.each(cases)("%s: a foreign or missing Origin gets 403 and never reaches the engine", async (path, body) => {
+    for (const origin of ["http://evil.example", null]) {
+      const { engine, calls } = fakeEngine();
+      const app = createApi({ poller, envs: ENVIRONMENTS, voice: engine, allowedOrigins: [ORIGIN] });
+      const res = await app.request(path, {
+        method: "POST",
+        headers: { "content-type": "text/plain", ...(origin === null ? {} : { origin }) },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: { code: "forbidden" } });
+      expect(calls.setMaster).not.toHaveBeenCalled();
+      expect(calls.setMode).not.toHaveBeenCalled();
+      expect(calls.setSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it("an allowed Origin still reaches the engine", async () => {
+    const { engine, calls } = fakeEngine();
+    const app = createApi({ poller, envs: ENVIRONMENTS, voice: engine, allowedOrigins: [ORIGIN] });
+    expect((await post(app, "/api/voice/master", { enabled: true })).status).toBe(200);
+    expect(calls.setMaster).toHaveBeenCalledWith(true);
   });
 });
 

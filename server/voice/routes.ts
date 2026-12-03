@@ -1,5 +1,6 @@
 import { VoiceModeSchema } from "@shared/voice-schema";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 
 import type { VoiceEngine } from "./engine.ts";
@@ -15,8 +16,21 @@ async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T | str
   return parsed.success ? parsed.data : parsed.error.issues.map((i) => i.message).join("; ");
 }
 
-export function createVoiceRoutes(engine: VoiceEngine): Hono {
+export function createVoiceRoutes(engine: VoiceEngine, allowedOrigins: readonly string[]): Hono {
   const app = new Hono();
+
+  // A text/plain POST is CORS-simple, so the Host-only guard cannot stop a cross-origin page flipping voice.
+  const requireOrigin = createMiddleware(async (c, next) => {
+    const origin = c.req.header("origin");
+    if (origin === undefined || !allowedOrigins.includes(origin)) {
+      return c.json({ error: { code: "forbidden", message: "origin not allowed" } }, 403);
+    }
+    await next();
+    return undefined;
+  });
+  app.use("/master", requireOrigin);
+  app.use("/mode", requireOrigin);
+  app.use("/session", requireOrigin);
 
   app.post("/master", async (c) => {
     const b = await parseBody(c.req.raw, MasterBody);
