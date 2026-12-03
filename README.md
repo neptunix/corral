@@ -767,16 +767,34 @@ until you turn it on, session by session.
 4. Click **Enable sound** once if the panel asks; browsers block audio until you interact.
 
 Voice speaks only while a corral browser tab is open. A turn that finishes with no tab open is
-dropped, not spoken later. Two modes: **Summary** rewrites the reply for listening through
-OpenRouter (needs `OPENROUTER_API_KEY`); **Verbatim** speaks the reply with markdown stripped. If a
+dropped, not spoken later. Two modes: **Summary** (the default) rewrites the reply for listening
+through OpenRouter and needs `OPENROUTER_API_KEY`; without one, the panel says it is speaking
+verbatim and Summary behaves as Verbatim. **Verbatim** speaks the reply with markdown stripped. If a
 provider call fails, the turn is spoken by the browser instead and the panel's history says why.
 
-**Privacy.** With a key set, text leaves your machine: in Summary mode the turn's prompt and the
-session's final reply go to OpenRouter and the rewrite goes to the speech provider; in Verbatim mode
-the reply goes to the speech provider; a blocked session sends only its short name. The speech
-provider is Soniox if its key is set, else OpenRouter (override with `VOICE_TTS_PROVIDER`). Keys are
-read from the environment and corral never writes them to a file, because `$CORRAL_HOME` is
-auto-committed. See [`docs/adr/0011`](docs/adr/0011-voice-sends-transcript-text-to-tts-providers.md).
+The speaker toggle is disabled for a session with no Claude session id yet, and for a remote
+environment without `claudeConfigDirs`.
+
+**Privacy.** With a key set, text leaves your machine.
+
+- Summary mode sends the turn's prompt and final reply to OpenRouter, then sends the rewrite to the
+  speech provider. Without an OpenRouter key, or if the rewrite fails, Summary falls back to
+  Verbatim: the reply goes to the speech provider as it is. So with only a `SONIOX_API_KEY`, the
+  unsummarised reply goes to Soniox.
+- Verbatim mode sends the reply alone to the speech provider.
+- Every spoken turn is prefixed with the session's short name (up to four words, from Claude's
+  session name or the tab label), so it is sent too.
+- A blocked session sends a fixed phrase containing that name, such as `<name> needs you`. What the
+  session is waiting for is never sent to any provider.
+- The speech provider is Soniox if its key is set, else OpenRouter. `VOICE_TTS_PROVIDER` states a
+  preference; if that provider has no key, voice uses whichever one has.
+- Spoken text and audio for the last 50 entries are held in memory and served on the loopback API;
+  they are not written to disk. `voice.json` holds only the master switch, the mode and the toggled
+  session ids.
+- Keys are read from the environment and corral never writes them to a file, because the board data
+  directory (`BOARD_DATA_DIR`, default `$CORRAL_HOME`) is auto-committed.
+
+See [`docs/adr/0011`](docs/adr/0011-voice-sends-transcript-text-to-tts-providers.md).
 
 Tunables are listed under [Configuration](#configuration-env-vars). The two OpenRouter speech
 settings, `VOICE_OPENROUTER_TTS_MODEL` and `VOICE_OPENROUTER_VOICE`, ship with defaults
@@ -810,19 +828,20 @@ speech call fails and voice falls back to browser speech, by design.
   interpolation; remote commands quote user tokens with `shell-quote`.
 - **Environments are trusted startup config** — never writable through the API.
 - **Outbound traffic is nameable** — `ssh` to whichever remote environments you configured is
-  inherent to using them and has no switch; on top of that, three optional destinations exist, the
-  first two independently switchable. The self-diagnostics remote probe's own SSH round
-  (`REMOTE_PROBE_ENABLED`). One request to `api.github.com` asking whether this repository has a newer
+  inherent to using them and has no switch; on top of that, there are three optional destinations.
+  First, the self-diagnostics remote probe's own SSH round
+  (`REMOTE_PROBE_ENABLED`). Second, one request to `api.github.com` asking whether this repository has a newer
   release (`UPDATE_CHECK_ENABLED`): it carries no body, no query and nothing about your fleet, and
   never follows a redirect; GitHub sees the request and your IP, as it would for a `git fetch`. Behind
   a cache it runs once every six hours after an answer and once every fifteen minutes after a failure
   — so a repository GitHub cannot answer for at all, such as a fork with no releases yet, costs about
   a hundred requests a day rather than four. Set either variable to `false` to stop that half. See
   [`docs/adr/0006`](docs/adr/0006-corral-asks-github-for-its-own-latest-release.md).
-  **Voice is the exception to "nothing about your fleet": it sends session text.** It is off unless
-  an `OPENROUTER_API_KEY` or `SONIOX_API_KEY` is set, the voice master switch is on, and the session
-  is toggled on; then the turn's prompt and the session's final reply (or the rewrite of them) go to
-  OpenRouter and/or Soniox. Corral never writes those keys to disk. See [Voice](#voice) and
+  Third, voice sends session content: the prompt and final reply of a session you have toggled on,
+  or a rewrite of them, to OpenRouter and/or Soniox. It sends nothing unless a key is set, the
+  master switch is on, and the session is toggled on. With no key, nothing leaves the machine. In
+  Summary mode without an OpenRouter key, or when the rewrite fails, the reply goes to the speech
+  provider as it is. Corral never writes the keys to disk. See [Voice](#voice) and
   [`docs/adr/0011`](docs/adr/0011-voice-sends-transcript-text-to-tts-providers.md).
 
 ## Configuration (env vars)
@@ -861,8 +880,8 @@ It also reads `$CORRAL_HOME/config.json` for `hooks.ctxThresholds` and `hooks.ca
 [Claude context-pressure hook](#claude-context-pressure-hook).
 
 [Voice](#voice): `OPENROUTER_API_KEY` / `SONIOX_API_KEY` (unset — environment only; empty or
-whitespace counts as unset) · `VOICE_TTS_PROVIDER` (`soniox` or `openrouter`; unset picks from the keys,
-Soniox first) · `VOICE_OPENROUTER_MODEL` (`openai/gpt-4o-mini` — the Summary-mode rewriter) ·
+whitespace counts as unset) · `VOICE_TTS_PROVIDER` (`soniox` or `openrouter`, a preference: with no key for it, the other
+provider is used; unset picks from the keys, Soniox first) · `VOICE_OPENROUTER_MODEL` (`openai/gpt-4o-mini` — the Summary-mode rewriter) ·
 `VOICE_OPENROUTER_TTS_MODEL` (`openai/gpt-4o-mini-tts`, unverified, see Voice) · `VOICE_OPENROUTER_VOICE`
 (`alloy`, unverified) · `VOICE_SONIOX_MODEL` (`tts-rt-v2`) · `VOICE_SONIOX_VOICE` (`Kayla`) ·
 `VOICE_LANGUAGE` (`en`) · `VOICE_SPOKEN_MAX_CHARS` (3800, floor 200).
