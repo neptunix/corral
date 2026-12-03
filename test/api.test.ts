@@ -157,3 +157,74 @@ describe("api", () => {
     expect(read).toHaveBeenCalledWith(expect.objectContaining({ id: "work-local" }), "w1-1", 20);
   });
 });
+
+describe("POST Content-Type guard", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), "corral-ct-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  const json = JSON.stringify({ label: "Test" });
+  const bodyless = "/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close";
+
+  it("refuses text/plain with a 415 on a board create and creates nothing", async () => {
+    const storage = createStorage(dir);
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage });
+    const res = await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "text/plain" }, body: json });
+    expect(res.status).toBe(415);
+    expect((await res.json()).error.code).toBe("unsupported_media_type");
+    expect(storage.getAllBoards()).toHaveLength(0);
+  });
+
+  it("refuses text/plain on a task create and adds no task", async () => {
+    const storage = createStorage(dir);
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage });
+    await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: json });
+    const res = await app.request("/api/boards/test/tasks", {
+      method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ title: "T", status: "todo" }),
+    });
+    expect(res.status).toBe(415);
+    expect(storage.getBoard("test")?.tasks).toHaveLength(0);
+  });
+
+  it("refuses a missing Content-Type", async () => {
+    const storage = createStorage(dir);
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage });
+    const res = await app.request("/api/boards", { method: "POST", body: json });
+    expect(res.status).toBe(415);
+    expect(storage.getAllBoards()).toHaveLength(0);
+  });
+
+  it("accepts application/json with parameters, any case", async () => {
+    const storage = createStorage(dir);
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage });
+    const res = await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "Application/JSON; charset=utf-8" }, body: json });
+    expect(res.status).toBe(201);
+    expect(storage.getAllBoards()).toHaveLength(1);
+  });
+
+  it("refuses a bodyless POST without the header and lets one with it through to the handler", async () => {
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage: createStorage(dir) });
+    expect((await app.request(bodyless, { method: "POST" })).status).toBe(415);
+    const ok = await app.request(bodyless, { method: "POST", headers: { "Content-Type": "application/json" } });
+    expect(ok.status).not.toBe(415);
+  });
+
+  it("leaves the multipart upload route to its own Origin gate", async () => {
+    const app = createApi({ poller, envs: ENVIRONMENTS, allowedOrigins: ["http://localhost:5173"], uploadRoot: dir });
+    const fd = new FormData();
+    fd.append("file", new File([new Uint8Array([1])], "a.png", { type: "image/png" }));
+    const res = await app.request("/api/envs/work-local/uploads", { method: "POST", headers: { origin: "http://localhost:5173" }, body: fd });
+    expect(res.status).toBe(200);
+  });
+
+  it("does not exempt a near-miss path", async () => {
+    const app = createApi({ poller, envs: ENVIRONMENTS, allowedOrigins: ["http://localhost:5173"], uploadRoot: dir });
+    const res = await app.request("/api/envs/work-local/uploads/x", { method: "POST", body: json });
+    expect(res.status).toBe(415);
+  });
+
+  it("does not touch GET", async () => {
+    const res = await createApi({ poller, envs: ENVIRONMENTS }).request("/api/health", { headers: { "Content-Type": "text/plain" } });
+    expect(res.status).toBe(200);
+  });
+});
