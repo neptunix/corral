@@ -3,15 +3,20 @@ import type { IBuffer, IBufferRange } from "@xterm/xterm";
 // xterm's own copy joins a row to the next one marked wrapped. A resize reflows rows and sets that
 // mark; an app repainting the row without clearing it from column 0 leaves it stale, and the copy
 // then glues in rows and leftovers of the old width. A real autowrap fills the row to the last
-// column, so only then is the mark trusted.
+// column, so only then is the mark trusted. The last cell is empty after a wide char too: as its
+// second half (width 0), or when the char did not fit and opens the next row.
 export function selectedText(buffer: IBuffer, range: IBufferRange, cols: number): string {
   let text = "";
   for (let y = range.start.y; y <= range.end.y; y++) {
     const line = buffer.getLine(y);
     if (line === undefined) continue;
     const last = y === range.end.y;
-    const joined = !last && buffer.getLine(y + 1)?.isWrapped === true && (line.getCell(cols - 1)?.getChars() ?? "") !== "";
-    text += line.translateToString(!joined, y === range.start.y ? range.start.x : 0, last ? range.end.x : cols);
+    const next = buffer.getLine(y + 1);
+    const end = line.getCell(cols - 1);
+    const blankEnd = end?.getChars() === "" && end.getWidth() === 1;
+    const filled = end !== undefined && (!blankEnd || next?.getCell(0)?.getWidth() === 2);
+    const joined = !last && next?.isWrapped === true && filled;
+    text += line.translateToString(!joined || blankEnd,y === range.start.y ? range.start.x : 0, last ? range.end.x : cols);
     if (!last && !joined) text += "\n";
   }
   return text;

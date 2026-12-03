@@ -15,6 +15,24 @@ describe("selectedText", () => {
     expect(all(t, 3)).toBe("abcdefghijklm\nn");
   });
 
+  it("keeps a space that falls at the wrap column", async () => {
+    const t = new Terminal({ cols: 10, rows: 2 });
+    await write(t, "aaaa bbbb cccc");
+    expect(all(t, 2)).toBe("aaaa bbbb cccc");
+  });
+
+  it("joins an autowrap that ends on a wide character", async () => {
+    const t = new Terminal({ cols: 10, rows: 2 });
+    await write(t, "aaaaaaaa中文");
+    expect(all(t, 2)).toBe("aaaaaaaa中文");
+  });
+
+  it("joins an autowrap where a wide character did not fit in the last column", async () => {
+    const t = new Terminal({ cols: 10, rows: 2 });
+    await write(t, "aaaaaaaaa中文");
+    expect(all(t, 2)).toBe("aaaaaaaaa中文");
+  });
+
   it("ignores a wrap mark left stale by a resize and repaint", async () => {
     const t = new Terminal({ cols: 30, rows: 3 });
     await write(t, "aaaa bbbb cccc dddd eeee ffff\r\nnext");
