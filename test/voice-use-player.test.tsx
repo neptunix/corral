@@ -49,10 +49,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-// The first frame is the off->on edge that fixes `since`; entries arrive on a later frame.
+// Off, then an empty enabled frame as the off->on edge; entries arrive on later frames.
 function mount(initial: VoiceFrame | null = off()) {
   const h = renderHook(({ f }: { f: VoiceFrame | null }) => usePlayer(f), { initialProps: { f: initial } });
   const push = (f: VoiceFrame | null): void => { h.rerender({ f }); };
+  if (initial !== null) push(frame([]));
   return { ...h, push };
 }
 const unlockIt = (): void => { act(() => { fireEvent.pointerDown(window); }); };
@@ -271,13 +272,30 @@ describe("usePlayer frames and replay", () => {
     expect(FakeAudio.all[0]?.pause).not.toHaveBeenCalled();
   });
 
-  it("does not play entries that existed when the master was switched on", () => {
-    const old = entry("old", { createdAt: Date.now() - 60_000 });
+  it("does not play entries that were ready when the master was switched on", () => {
     const { push, result } = mount();
     unlockIt();
-    push(frame([old]));
+    push(off());
+    push(frame([entry("old")]));
     expect(result.current.playing).toBeNull();
     expect(FakeAudio.all).toHaveLength(0);
+  });
+
+  it("plays a blocked entry that was generating at the edge once it is ready", () => {
+    const gen = entry("blk", { kind: "blocked", state: "generating", createdAt: Date.now() - 60_000 });
+    const { push, result } = mount(off());
+    unlockIt();
+    push(frame([gen]));
+    expect(result.current.playing).toBeNull();
+    push(frame([{ ...gen, state: "ready" }]));
+    expect(result.current.playing).toBe("blk");
+    expect(FakeAudio.all).toHaveLength(1);
+  });
+
+  it("mounts and unmounts without speechSynthesis", () => {
+    vi.stubGlobal("speechSynthesis", undefined);
+    const { unmount } = mount();
+    expect(() => { unmount(); }).not.toThrow();
   });
 
   it("replay interrupts the current item and plays the requested one", () => {
@@ -317,9 +335,12 @@ describe("api.voice", () => {
     expect(api.voice.clipUrl("a b")).toBe("/api/voice/clip/a%20b");
   });
 
-  it("text parses the body and returns the string", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json({ text: "hi" }))));
-    await expect(api.voice.text("x")).resolves.toBe("hi");
+  it("text GETs the encoded entry path and returns the string", async () => {
+    const f = vi.fn(() => Promise.resolve(Response.json({ text: "hi" })));
+    vi.stubGlobal("fetch", f);
+    await expect(api.voice.text("a b")).resolves.toBe("hi");
+    const calls = f.mock.calls as unknown as [string, RequestInit | undefined][];
+    expect(calls.map(([u, i]) => [u, i?.method])).toEqual([["/api/voice/entries/a%20b", undefined]]);
   });
 
   it("text rejects a body of the wrong shape", async () => {

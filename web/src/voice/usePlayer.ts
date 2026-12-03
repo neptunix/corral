@@ -19,7 +19,7 @@ interface Run { readonly id: string }
 
 export function usePlayer(frame: VoiceFrame | null): PlayerHandle {
   const [unlocked, setUnlocked] = useState(false);
-  const [state, setState] = useState<PlayerState>(() => initialPlayer(Date.now()));
+  const [state, setState] = useState<PlayerState>(() => initialPlayer());
   const stateRef = useRef(state);
   const frameRef = useRef<VoiceFrame | null>(null);
   const run = useRef<Run | null>(null);
@@ -34,7 +34,7 @@ export function usePlayer(frame: VoiceFrame | null): PlayerHandle {
     run.current = null;
     audio.current?.pause();
     audio.current = null;
-    speechSynthesis.cancel();
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   }, []);
 
   const start = useCallback((id: string): void => {
@@ -82,7 +82,7 @@ export function usePlayer(frame: VoiceFrame | null): PlayerHandle {
       stopOutput();
       commit(finish);
     }
-    commit((s) => reconcile(s, frame, Date.now()));
+    commit((s) => reconcile(s, frame));
   }, [frame, commit, stopOutput]);
 
   useEffect(() => {
