@@ -1,5 +1,5 @@
 import type { VoiceFrame } from "@shared/voice-schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PlayerState } from "./player";
 import { clearAll, finish, initialPlayer, mustStop, next, reconcile, startNow } from "./player";
@@ -13,6 +13,12 @@ export interface PlayerHandle {
   skip(): void;
   stopAll(): void;
   replay(id: string): void;
+}
+
+// May be empty before the browser has loaded its voices; then the default voice speaks.
+function localVoice(): SpeechSynthesisVoice | undefined {
+  if (typeof speechSynthesis === "undefined" || typeof speechSynthesis.getVoices !== "function") return undefined;
+  return speechSynthesis.getVoices().find((v) => v.localService);
 }
 
 interface Run { readonly id: string }
@@ -58,6 +64,8 @@ export function usePlayer(frame: VoiceFrame | null): PlayerHandle {
     api.voice.text(id).then((text) => {
       if (run.current !== mine) return;
       const u = new SpeechSynthesisUtterance(text);
+      const local = localVoice();
+      if (local !== undefined) u.voice = local;
       u.onend = done;
       u.onerror = done;
       speechSynthesis.speak(u);
@@ -106,5 +114,9 @@ export function usePlayer(frame: VoiceFrame | null): PlayerHandle {
     commit((s) => startNow(s, id));
   }, [stopOutput, commit]);
 
-  return { unlocked, unlock, playing: state.playing, queue: state.queue, skip, stopAll, replay };
+  const { playing, queue } = state;
+  return useMemo(
+    () => ({ unlocked, unlock, playing, queue, skip, stopAll, replay }),
+    [unlocked, unlock, playing, queue, skip, stopAll, replay],
+  );
 }

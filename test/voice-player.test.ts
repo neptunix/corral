@@ -46,6 +46,22 @@ describe("reconcile", () => {
     expect(reconcile(s2, f).queue).toEqual([]);
   });
 
+  it("does not enqueue an entry that turned ready while its session was off, nor when the session is enabled later", () => {
+    const s1 = reconcile(on(), frame([entry("a")], { sessions: [] }));
+    expect(s1.queue).toEqual([]);
+    expect(reconcile(s1, frame([entry("a")])).queue).toEqual([]);
+  });
+
+  it("still enqueues an entry that turned ready while its session is on", () => {
+    const s1 = reconcile(on(), frame([]));
+    expect(reconcile(s1, frame([entry("a")])).queue).toEqual(["a"]);
+  });
+
+  it("returns the same state object when a frame changes nothing", () => {
+    const s1 = reconcile(on(), frame([entry("a")]));
+    expect(reconcile(s1, frame([entry("a")]))).toBe(s1);
+  });
+
   it("ignores entries of sessions that are not enabled", () => {
     const f = frame([entry("a", { sessionId: "other" })]);
     expect(reconcile(on(), f).queue).toEqual([]);

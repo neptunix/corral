@@ -51,7 +51,7 @@ export function SideRail({
 }: Props): JSX.Element {
   const [open, setOpen] = useState<Open>("none");
   const { frame: voice, player } = useVoice();
-  const soundLocked = voice.sessions.length > 0 && !player.unlocked;
+  const soundLocked = voice.enabled && voice.sessions.length > 0 && !player.unlocked;
   const [held, setHeld] = useState<DiagnosticsSnapshot>(emptyDiagnostics());
   const [announcement, setAnnouncement] = useState("");
   // Consumed by the auto-open itself and by the operator touching the HEALTH button. Deliberately NOT

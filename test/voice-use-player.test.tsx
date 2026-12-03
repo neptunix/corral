@@ -24,10 +24,11 @@ class FakeUtterance {
   static all: FakeUtterance[] = [];
   onend: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  voice: unknown = undefined;
   constructor(readonly text: string) { FakeUtterance.all.push(this); }
 }
 
-const synth = { speak: vi.fn(), cancel: vi.fn() };
+const synth = { speak: vi.fn(), cancel: vi.fn(), getVoices: vi.fn((): unknown[] => []) };
 
 const entry = (id: string, over: Partial<VoiceEntryMeta> = {}): VoiceEntryMeta => ({
   id, sessionId: "s1", name: "n", kind: "finished", state: "ready", hasAudio: true, note: null, createdAt: Date.now() + 60_000, ...over,
@@ -43,6 +44,8 @@ beforeEach(() => {
   FakeUtterance.all = [];
   synth.speak.mockReset();
   synth.cancel.mockReset();
+  synth.getVoices.mockReset();
+  synth.getVoices.mockReturnValue([]);
   vi.stubGlobal("Audio", FakeAudio);
   vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
   vi.stubGlobal("speechSynthesis", synth);
@@ -174,6 +177,42 @@ describe("usePlayer speech path", () => {
     expect(api.voice.text).toHaveBeenCalledWith("a");
   });
 
+  const speakWith = async (voices: unknown[]): Promise<FakeUtterance | undefined> => {
+    synth.getVoices.mockReturnValue(voices);
+    vi.spyOn(api.voice, "text").mockResolvedValue("hi");
+    const { push } = mount();
+    unlockIt();
+    push(frame([entry("a", { hasAudio: false })]));
+    await waitFor(() => { expect(synth.speak).toHaveBeenCalledTimes(1); });
+    return FakeUtterance.all[0];
+  };
+
+  it("prefers a local voice over a remote one", async () => {
+    const remote = { name: "remote", localService: false };
+    const local = { name: "local", localService: true };
+    const u = await speakWith([remote, local]);
+    expect(u?.voice).toBe(local);
+  });
+
+  it("speaks with the default voice when every voice is remote", async () => {
+    const u = await speakWith([{ name: "remote", localService: false }]);
+    expect(u?.voice).toBeUndefined();
+  });
+
+  it("speaks with the default voice when the voice list is empty", async () => {
+    const u = await speakWith([]);
+    expect(u?.voice).toBeUndefined();
+  });
+
+  it("speaks when the browser has no getVoices", async () => {
+    vi.stubGlobal("speechSynthesis", { speak: synth.speak, cancel: synth.cancel });
+    vi.spyOn(api.voice, "text").mockResolvedValue("hi");
+    const { push } = mount();
+    unlockIt();
+    push(frame([entry("a", { hasAudio: false })]));
+    await waitFor(() => { expect(synth.speak).toHaveBeenCalledTimes(1); });
+  });
+
   it("an utterance end advances the queue", async () => {
     vi.spyOn(api.voice, "text").mockResolvedValue("one");
     const { push, result } = mount();
@@ -286,6 +325,15 @@ describe("usePlayer stopping", () => {
 });
 
 describe("usePlayer frames and replay", () => {
+  it("keeps the same handle when a new frame changes nothing observable", () => {
+    const { push, result } = mount();
+    unlockIt();
+    push(frame([entry("a")]));
+    const before = result.current;
+    push(frame([entry("a")]));
+    expect(result.current).toBe(before);
+  });
+
   it("a null frame is a no-op", () => {
     const { push, result } = mount();
     unlockIt();

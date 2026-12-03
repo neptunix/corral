@@ -19,7 +19,7 @@ export interface LiveEntry {
 // "?" is herdr's unknown-label sentinel.
 const clean = (w: string): string => (w === "?" ? "" : w);
 
-/** Covers unassigned rows and every task's enriched link; a detached link (`live` null) is skipped. */
+/** Covers unassigned rows and every task's enriched link; the `live` null check is there because the schema permits it. */
 export function buildLiveByKey(
   unassigned: readonly SessionRow[],
   tasks: readonly EnrichedTask[],

@@ -161,15 +161,18 @@ describe("VoicePanel history", () => {
     expect(rows[1]?.textContent).toContain("finished");
     expect(rows[1]?.textContent).toContain("ready");
   });
-  it("offers replay only on rows that hold audio", () => {
+  it("offers replay on every ready row, with or without audio, and on no other", () => {
     mount(frame({
-      entries: [entry("a", { createdAt: 2, hasAudio: true }), entry("b", { createdAt: 1, hasAudio: false })],
+      entries: [
+        entry("a", { createdAt: 3, hasAudio: true }),
+        entry("b", { createdAt: 2, hasAudio: false }),
+        entry("c", { createdAt: 1, hasAudio: false, state: "skipped" }),
+      ],
     }));
-    const [first, second] = within(history()).getAllByRole("listitem");
-    expect(first).toBeDefined();
-    expect(second).toBeDefined();
+    const [first, second, third] = within(history()).getAllByRole("listitem");
     expect(within(first!).queryByRole("button", { name: /replay/i })).not.toBeNull();
-    expect(within(second!).queryByRole("button", { name: /replay/i })).toBeNull();
+    expect(within(second!).queryByRole("button", { name: /replay/i })).not.toBeNull();
+    expect(within(third!).queryByRole("button", { name: /replay/i })).toBeNull();
   });
   it("replay calls the player with the entry id", () => {
     const p = mkPlayer();
@@ -246,6 +249,11 @@ describe("SideRail voice button", () => {
   it("stops announcing it once unlocked", () => {
     rail(frame({ enabled: true, sessions: ["s1"] }), mkPlayer({ unlocked: true }));
     expect(screen.getByRole("button", { name: "Voice: on, 1 session" })).toBeTruthy();
+    expect(screen.queryByTestId("voice-locked-mark")).toBeNull();
+  });
+  it("does not announce it while the master is off, even with a session on", () => {
+    rail(frame({ enabled: false, sessions: ["s1"] }), mkPlayer({ unlocked: false }));
+    expect(screen.getByRole("button", { name: "Voice: off, 1 session" })).toBeTruthy();
     expect(screen.queryByTestId("voice-locked-mark")).toBeNull();
   });
   it("does not announce it while no session has voice on", () => {

@@ -83,7 +83,7 @@ export function VoicePanel({ onClose }: { readonly onClose: () => void }): JSX.E
                 <span className="flex items-baseline gap-2">
                   <span className="text-foreground truncate">{e.name}</span>
                   <span className="text-muted-foreground">{e.kind} · {e.state}</span>
-                  {e.hasAudio && (
+                  {e.state === "ready" && (
                     <button type="button" onClick={() => { player.replay(e.id); }}
                             disabled={!canReplay(e)} title={canReplay(e) ? undefined : replayBlocked}
                             className="ml-auto text-primary hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed">Replay</button>
