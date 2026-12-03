@@ -104,6 +104,25 @@ describe("cleanSelection rejoins rows Claude Code wrapped", () => {
     expect(cleanSelection("  ⎿ aaaa bbbb cccc\n    dddd", 0, cols)).toBe("⎿ aaaa bbbb cccc\n  dddd");
   });
 
+  it("joins a list item's wrap past the gap cap, but not its hard break", () => {
+    const rows = "  1. aaaa bbbb cc\n     longwordhereandmore dd\n     ee";
+    expect(cleanSelection(rows, 0, 30)).toBe("1. aaaa bbbb cc longwordhereandmore dd\n   ee");
+  });
+
+  it("keeps the list item's hang across a hard break inside it", () => {
+    const rows = "  1. aaaa bbbb cc dd\n     ee ffff gggg hh\n     longwordhere";
+    expect(cleanSelection(rows, 0, 30)).toBe("1. aaaa bbbb cc dd\n   ee ffff gggg hh longwordhere");
+  });
+
+  it("drops the hang once a row leaves the list item", () => {
+    const rows = "  1. aaaa\n  para text here\n     longwordhereandmore";
+    expect(cleanSelection(rows, 0, 30)).toBe("1. aaaa\npara text here\n   longwordhereandmore");
+  });
+
+  it("keeps the gap cap for rows that are not hung under a list item", () => {
+    expect(cleanSelection("  aaaa bbbb cc\n  longwordhereandmore", 0, 30)).toBe("aaaa bbbb cc\nlongwordhereandmore");
+  });
+
   it("measures a first row that starts mid-row from its start column", () => {
     expect(cleanSelection("bbbb cccc\n  dddd", 7, cols)).toBe("bbbb cccc dddd");
   });

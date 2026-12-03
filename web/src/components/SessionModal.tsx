@@ -12,7 +12,7 @@ import {
   RECONNECT_LIMIT_DELAY_MS, RECONNECT_MAX_MS, reconnectNominalMs, RECONNECT_STABLE_MS,
   RESUME_PROBE_MS, type ResumeTrigger, resumeAction, shouldReconnectAfterClose, shouldRetryAttach,
 } from "../lib/attach";
-import { cleanSelection } from "../lib/copy-selection";
+import { cleanSelection, selectedText } from "../lib/copy-selection";
 import { attachForcedSelectionGuard } from "../lib/forced-selection";
 import { applyStickyCtrl } from "../lib/key-bar";
 import { formatDropInjection, formatPaste } from "../lib/paste";
@@ -459,8 +459,10 @@ export function SessionModal({
     const onSelectStart = (e: MouseEvent): void => { blockSelect = e.altKey && !/Mac|iPhone|iPad|iPod/.test(navigator.userAgent); };
     el.addEventListener("mousedown", onSelectStart, true);
     const selSub = term.onSelectionChange(() => {
-      const startCol = blockSelect ? 0 : (term.getSelectionPosition()?.start.x ?? 0);
-      const s = cleanSelection(term.getSelection(), startCol, blockSelect ? Infinity : term.cols);
+      const range = term.getSelectionPosition();
+      const startCol = blockSelect ? 0 : (range?.start.x ?? 0);
+      const raw = blockSelect || range === undefined ? term.getSelection() : selectedText(term.buffer.active, range, term.cols);
+      const s = cleanSelection(raw, startCol, blockSelect ? Infinity : term.cols);
       if (s.length > 0) void navigator.clipboard.writeText(s).catch(() => undefined);
     });
 
