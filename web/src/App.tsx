@@ -1,5 +1,5 @@
 import { StreamFrameSchema, type BoardFrame, type BoardState, type SpawnPreset } from "@shared/board-schema";
-import type { RecapSource, RecapStatus, RegistryStatus, SessionRow, StatuslineData } from "@shared/schema";
+import type { SessionRow } from "@shared/schema";
 import { useState, useEffect, useCallback, useMemo, type JSX } from "react";
 
 import { FinishedKeysContext } from "./components/AttentionMarks";
@@ -17,8 +17,10 @@ import {
 } from "./lib/attention";
 import { pickBoardState, pickGlobalState } from "./lib/board-precedence";
 import { envLabel } from "./lib/env";
+import { buildLiveByKey } from "./lib/live-by-key";
 import { applyOptimisticState, type OptimisticState } from "./lib/optimistic";
 import { useEventSource } from "./useEventSource";
+import { VoiceProvider } from "./voice/VoiceContext";
 
 export function App(): JSX.Element {
   const [boards, setBoards] = useState<BoardFrame[]>([]);
@@ -144,38 +146,11 @@ export function App(): JSX.Element {
   const blockedCount = useMemo(() => countStates(Object.values(attention)).blocked, [attention]);
   const finished = useMemo(() => finishedKeys(attention), [attention]);
   const accounts = useMemo(() => (globalState !== null && "accounts" in globalState ? globalState.accounts : []), [globalState]);
-  // Recap/statusline lookup for the live-terminal header's second line, keyed by `env:paneId` — covers
-  // both unassigned rows and every task's enriched session link (`live` is null for a detached link).
-  const liveByKey = useMemo(() => {
-    // Carries the four registry fields plus `status`, which sessionStateLabel needs and SessionModal
-    // does not otherwise have. `unassigned` rows are SessionRows and hold all five directly; a board
-    // link holds them on `link.live` (LiveSessionData) after the projection.
-    const m = new Map<string, {
-      recap: string | null; recapStatus: RecapStatus | null; recapSource: RecapSource | null;
-      statusline: StatuslineData | null; workspace: string;
-      status: string; claudeStatus: string | null; claudeName: string | null; waitingFor: string | null;
-      remoteControl: boolean | null; registryStatus: RegistryStatus | null;
-    }>();
-    // workspace (≈ repo) shown in the terminal header; "?" is herdr's unknown-label sentinel → drop it.
-    const clean = (w: string): string => (w === "?" ? "" : w);
-    for (const s of globalState?.unassigned ?? []) m.set(`${s.env}:${s.paneId}`, {
-      recap: s.recap, recapStatus: s.recapStatus, recapSource: s.recapSource,
-      statusline: s.statusline, workspace: clean(s.workspace),
-      status: s.status, claudeStatus: s.claudeStatus, claudeName: s.claudeName, waitingFor: s.waitingFor,
-      remoteControl: s.remoteControl, registryStatus: s.registryStatus,
-    });
-    if (activeBoardState !== null) {
-      for (const t of activeBoardState.tasks) for (const link of t.sessions) {
-        if (link.live !== null) m.set(`${link.env}:${link.paneId}`, {
-          recap: link.live.recap, recapStatus: link.live.recapStatus, recapSource: link.live.recapSource,
-          statusline: link.live.statusline, workspace: clean(link.workspaceLabel),
-          status: link.live.status, claudeStatus: link.live.claudeStatus, claudeName: link.live.claudeName, waitingFor: link.live.waitingFor,
-          remoteControl: link.live.remoteControl, registryStatus: link.live.registryStatus,
-        });
-      }
-    }
-    return m;
-  }, [globalState, activeBoardState]);
+  // Recap/statusline lookup for the live-terminal header, keyed by `env:paneId`.
+  const liveByKey = useMemo(
+    () => buildLiveByKey(globalState?.unassigned ?? [], activeBoardState?.tasks ?? []),
+    [globalState, activeBoardState],
+  );
   // Per-board attribution is pure client logic from boards + attention (design 2026-07-10): the
   // switcher badges and the per-board feed derive from one index, so they can't disagree.
   const attentionCounts = useMemo(() => attentionCountsByBoard(attention, boards), [attention, boards]);
@@ -266,133 +241,136 @@ export function App(): JSX.Element {
   }
 
   return (
-    <FinishedKeysContext.Provider value={finished}>
-      <div className="h-screen flex flex-col bg-background text-foreground">
-        <BoardSwitcher
-          boards={boards}
-          activeBoardId={activeBoardId}
-          unassignedCount={globalState?.unassigned.length ?? 0}
-          attentionCounts={attentionCounts}
-          unassignedAttentionCount={unassignedAttnCount}
-          showingUnassigned={showUnassigned}
-          onSelect={(id) => { setActiveBoardId(id); setShowUnassigned(false); }}
-          onUnassigned={() => { setShowUnassigned(true); }}
-          onNewBoard={() => { void handleNewBoard(); }}
-        />
+    <VoiceProvider frame={globalState?.voice ?? null}>
+      <FinishedKeysContext.Provider value={finished}>
+        <div className="h-screen flex flex-col bg-background text-foreground">
+          <BoardSwitcher
+            boards={boards}
+            activeBoardId={activeBoardId}
+            unassignedCount={globalState?.unassigned.length ?? 0}
+            attentionCounts={attentionCounts}
+            unassignedAttentionCount={unassignedAttnCount}
+            showingUnassigned={showUnassigned}
+            onSelect={(id) => { setActiveBoardId(id); setShowUnassigned(false); }}
+            onUnassigned={() => { setShowUnassigned(true); }}
+            onNewBoard={() => { void handleNewBoard(); }}
+          />
 
-        <div className="flex-1 flex overflow-hidden">
-          <div className="flex-1 flex flex-col overflow-hidden min-w-0 bg-grid">
-            {showUnassigned ? (
-              <UnassignedView
-                sessions={globalState?.unassigned ?? []}
-                boards={boards}
-                envs={globalState?.envs ?? {}}
-                onOpen={openSession}
-                onCreateTask={(bid, title, session, name) => { void handleCreateTask(bid, title, session, name); }}
-                onAssignTask={(bid, tid, session) => { void handleAssignTask(bid, tid, session); }}
-              />
-            ) : boardStateForView !== null ? (
-              <div className="flex-1 flex flex-col overflow-hidden">
-                <div className="flex items-center px-4 pt-3 pb-1 gap-2">
-                  <h1 className="text-foreground font-semibold">{boardStateForView.board.label}</h1>
-                  <button
-                    onClick={() => { setShowSettings(true); }}
-                    className="text-muted-foreground hover:text-foreground text-sm ml-1"
-                    title="Board settings"
-                  >⚙</button>
-                  <button
-                    onClick={() => { setNewTaskOpen(true); }}
-                    className="ml-auto px-3 py-1 bg-primary text-primary-foreground text-sm rounded hover:bg-primary/90"
-                  >+ New task</button>
-                </div>
-                <BoardView
-                  boardState={boardStateForView}
+          <div className="flex-1 flex overflow-hidden">
+            <div className="flex-1 flex flex-col overflow-hidden min-w-0 bg-grid">
+              {showUnassigned ? (
+                <UnassignedView
+                  sessions={globalState?.unassigned ?? []}
                   boards={boards}
-                  onBoardStateChange={refreshBoards}
-                  onOpenSession={openSession}
-                  onMarkOptimistic={markOptimistic}
-                  onClearOptimistic={clearOptimistic}
-                  pendingFixIssues={fixIssuesRequest}
-                  onFixIssuesConsumed={consumeFixIssuesRequest}
+                  envs={globalState?.envs ?? {}}
+                  onOpen={openSession}
+                  onCreateTask={(bid, title, session, name) => { void handleCreateTask(bid, title, session, name); }}
+                  onAssignTask={(bid, tid, session) => { void handleAssignTask(bid, tid, session); }}
                 />
-              </div>
-            ) : boardsError !== null ? (
-              <div className="flex-1 flex flex-col items-center justify-center gap-3">
-                <div className="text-red-500 text-sm">Failed to load boards: {boardsError}</div>
-                <button
-                  onClick={() => { loadBoards(); }}
-                  className="px-3 py-1 bg-primary text-primary-foreground text-sm rounded hover:bg-primary/90"
-                >Retry</button>
-              </div>
-            ) : (
-              <div className="flex-1 flex items-center justify-center text-muted-foreground">
-                {boardsLoaded ? "Select a board" : "Loading…"}
-              </div>
-            )}
+              ) : boardStateForView !== null ? (
+                <div className="flex-1 flex flex-col overflow-hidden">
+                  <div className="flex items-center px-4 pt-3 pb-1 gap-2">
+                    <h1 className="text-foreground font-semibold">{boardStateForView.board.label}</h1>
+                    <button
+                      onClick={() => { setShowSettings(true); }}
+                      className="text-muted-foreground hover:text-foreground text-sm ml-1"
+                      title="Board settings"
+                    >⚙</button>
+                    <button
+                      onClick={() => { setNewTaskOpen(true); }}
+                      className="ml-auto px-3 py-1 bg-primary text-primary-foreground text-sm rounded hover:bg-primary/90"
+                    >+ New task</button>
+                  </div>
+                  <BoardView
+                    boardState={boardStateForView}
+                    boards={boards}
+                    onBoardStateChange={refreshBoards}
+                    onOpenSession={openSession}
+                    onMarkOptimistic={markOptimistic}
+                    onClearOptimistic={clearOptimistic}
+                    pendingFixIssues={fixIssuesRequest}
+                    onFixIssuesConsumed={consumeFixIssuesRequest}
+                  />
+                </div>
+              ) : boardsError !== null ? (
+                <div className="flex-1 flex flex-col items-center justify-center gap-3">
+                  <div className="text-red-500 text-sm">Failed to load boards: {boardsError}</div>
+                  <button
+                    onClick={() => { loadBoards(); }}
+                    className="px-3 py-1 bg-primary text-primary-foreground text-sm rounded hover:bg-primary/90"
+                  >Retry</button>
+                </div>
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-muted-foreground">
+                  {boardsLoaded ? "Select a board" : "Loading…"}
+                </div>
+              )}
+            </div>
+
+            {/* Unconditional: 🛟 must be reachable on the Unassigned view, before any board is selected, and
+                on the "Failed to load boards" screen — the moment diagnostics matter most. 🔔 is board-scoped
+                and hides itself; unassigned attention surfaces through the switcher badge by design. */}
+            <SideRail
+              diagnostics={globalState?.diagnostics ?? null}
+              streamDown={streamDown}
+              attention={attention}
+              boards={boards}
+              envs={globalState?.envs ?? {}}
+              activeBoardId={activeBoardId}
+              showUnassigned={showUnassigned}
+              onOpen={openSession}
+              onFixIssues={setFixIssuesRequest}
+            />
           </div>
 
-          {/* Unconditional: 🛟 must be reachable on the Unassigned view, before any board is selected, and
-              on the "Failed to load boards" screen — the moment diagnostics matter most. 🔔 is board-scoped
-              and hides itself; unassigned attention surfaces through the switcher badge by design. */}
-          <SideRail
-            diagnostics={globalState?.diagnostics ?? null}
-            streamDown={streamDown}
-            attention={attention}
-            boards={boards}
-            envs={globalState?.envs ?? {}}
-            activeBoardId={activeBoardId}
-            showUnassigned={showUnassigned}
-            onOpen={openSession}
-            onFixIssues={setFixIssuesRequest}
-          />
+          {showSettings && activeBoardId !== null && activeBoardState !== null && (
+            <BoardSettingsModal
+              board={activeBoardState.board}
+              onSave={(patch) => api.boards.update(activeBoardId, patch).then(() => { refreshBoards(); })}
+              onDelete={() => handleDeleteBoard(activeBoardId)}
+              onClose={() => { setShowSettings(false); }}
+            />
+          )}
+
+          {session !== null && (
+            <SessionModal
+              key={`${session.env}:${session.paneId}`}
+              env={session.env}
+              envLabel={envLabel(globalState?.envs ?? {}, session.env)}
+              paneId={session.paneId}
+              awaitAgent={session.awaitAgent}
+              title={session.title}
+              workspace={liveByKey.get(`${session.env}:${session.paneId}`)?.workspace ?? ""}
+              recap={liveByKey.get(`${session.env}:${session.paneId}`)?.recap ?? null}
+              recapStatus={liveByKey.get(`${session.env}:${session.paneId}`)?.recapStatus ?? null}
+              recapSource={liveByKey.get(`${session.env}:${session.paneId}`)?.recapSource ?? null}
+              statusline={liveByKey.get(`${session.env}:${session.paneId}`)?.statusline ?? null}
+              claudeName={liveByKey.get(`${session.env}:${session.paneId}`)?.claudeName ?? null}
+              status={liveByKey.get(`${session.env}:${session.paneId}`)?.status ?? "unknown"}
+              claudeStatus={liveByKey.get(`${session.env}:${session.paneId}`)?.claudeStatus ?? null}
+              waitingFor={liveByKey.get(`${session.env}:${session.paneId}`)?.waitingFor ?? null}
+              remoteControl={liveByKey.get(`${session.env}:${session.paneId}`)?.remoteControl ?? null}
+              registryStatus={liveByKey.get(`${session.env}:${session.paneId}`)?.registryStatus ?? null}
+              sessionId={liveByKey.get(`${session.env}:${session.paneId}`)?.sessionId ?? null}
+              canAttachFiles={globalState?.envs[session.env] !== undefined}
+              onClose={closeSession}
+            />
+          )}
+
+          {newTaskOpen && activeBoardId !== null && (
+            <CreateTaskModal
+              boards={boards}
+              defaultTitle=""
+              heading="New task"
+              defaultBoardId={activeBoardId}
+              onConfirm={(bid, title) => { void handleNewTask(bid, title); }}
+              onClose={() => { setNewTaskOpen(false); }}
+            />
+          )}
+
+          <UsageFooter accounts={accounts} />
         </div>
-
-        {showSettings && activeBoardId !== null && activeBoardState !== null && (
-          <BoardSettingsModal
-            board={activeBoardState.board}
-            onSave={(patch) => api.boards.update(activeBoardId, patch).then(() => { refreshBoards(); })}
-            onDelete={() => handleDeleteBoard(activeBoardId)}
-            onClose={() => { setShowSettings(false); }}
-          />
-        )}
-
-        {session !== null && (
-          <SessionModal
-            key={`${session.env}:${session.paneId}`}
-            env={session.env}
-            envLabel={envLabel(globalState?.envs ?? {}, session.env)}
-            paneId={session.paneId}
-            awaitAgent={session.awaitAgent}
-            title={session.title}
-            workspace={liveByKey.get(`${session.env}:${session.paneId}`)?.workspace ?? ""}
-            recap={liveByKey.get(`${session.env}:${session.paneId}`)?.recap ?? null}
-            recapStatus={liveByKey.get(`${session.env}:${session.paneId}`)?.recapStatus ?? null}
-            recapSource={liveByKey.get(`${session.env}:${session.paneId}`)?.recapSource ?? null}
-            statusline={liveByKey.get(`${session.env}:${session.paneId}`)?.statusline ?? null}
-            claudeName={liveByKey.get(`${session.env}:${session.paneId}`)?.claudeName ?? null}
-            status={liveByKey.get(`${session.env}:${session.paneId}`)?.status ?? "unknown"}
-            claudeStatus={liveByKey.get(`${session.env}:${session.paneId}`)?.claudeStatus ?? null}
-            waitingFor={liveByKey.get(`${session.env}:${session.paneId}`)?.waitingFor ?? null}
-            remoteControl={liveByKey.get(`${session.env}:${session.paneId}`)?.remoteControl ?? null}
-            registryStatus={liveByKey.get(`${session.env}:${session.paneId}`)?.registryStatus ?? null}
-            canAttachFiles={globalState?.envs[session.env] !== undefined}
-            onClose={closeSession}
-          />
-        )}
-
-        {newTaskOpen && activeBoardId !== null && (
-          <CreateTaskModal
-            boards={boards}
-            defaultTitle=""
-            heading="New task"
-            defaultBoardId={activeBoardId}
-            onConfirm={(bid, title) => { void handleNewTask(bid, title); }}
-            onClose={() => { setNewTaskOpen(false); }}
-          />
-        )}
-
-        <UsageFooter accounts={accounts} />
-      </div>
-    </FinishedKeysContext.Provider>
+      </FinishedKeysContext.Provider>
+    </VoiceProvider>
   );
 }

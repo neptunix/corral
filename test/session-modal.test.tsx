@@ -110,6 +110,7 @@ function renderModal(awaitAgent = false): void {
         waitingFor={null}
         remoteControl={null}
         registryStatus={null}
+        sessionId={null}
         onClose={() => undefined}
       />
     </ThemeProvider>,

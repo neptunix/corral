@@ -13,6 +13,7 @@ import { TONE_DOT, isLiveLink, sessionLinkKey, sessionStateLabel, sessionStateTo
 import { foldable, sessionItems } from "../lib/session-tree";
 import type { SessionItem } from "../lib/session-tree";
 import { relativeTime } from "../lib/time";
+import { VoiceToggle } from "../voice/VoiceToggle";
 
 const PRIORITY_STYLE: Record<string, string> = {
   p0: "bg-red-900/60 text-red-300 light:bg-red-100 light:text-red-700",
@@ -284,6 +285,7 @@ function SessionRow({ s, title, onOpenSession, onCloseSession, onResumeSession, 
         </span>
         {!detached && <FinishedMark sessionKey={`${s.env}:${s.paneId}`} />}
       </button>
+      {!detached && <VoiceToggle size="sm" sessionId={s.sessionId} registryStatus={s.live?.registryStatus ?? null} />}
       {shortId !== null && (
         <button
           type="button"

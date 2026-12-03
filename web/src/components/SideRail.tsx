@@ -10,8 +10,10 @@ import { HealthPanel } from "./HealthPanel";
 import { boardAttention, countStates } from "../lib/attention";
 import { badgeCount, buildFixPreset, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
 import { envLabel } from "../lib/env";
+import { useVoice } from "../voice/VoiceContext";
+import { VoicePanel } from "../voice/VoicePanel";
 
-type Open = "none" | "attention" | "health";
+type Open = "none" | "attention" | "health" | "voice";
 
 interface Props {
   /** `null` means no carrier — no frame and no seed, as on a board switch. Not "nothing is wrong". */
@@ -48,6 +50,7 @@ export function SideRail({
   diagnostics, streamDown, attention, boards, envs, activeBoardId, showUnassigned, onOpen, onFixIssues,
 }: Props): JSX.Element {
   const [open, setOpen] = useState<Open>("none");
+  const { frame: voice } = useVoice();
   const [held, setHeld] = useState<DiagnosticsSnapshot>(emptyDiagnostics());
   const [announcement, setAnnouncement] = useState("");
   // Consumed by the auto-open itself and by the operator touching the HEALTH button. Deliberately NOT
@@ -101,6 +104,7 @@ export function SideRail({
                      onClose={() => { setOpen("none"); }} onSnapshot={setHeld}
                      onFixIssues={fixBuilt === null ? undefined : () => { onFixIssues(fixBuilt); }} />
       )}
+      {shown === "voice" && <VoicePanel onClose={() => { setOpen("none"); }} />}
       <div className="shrink-0 w-12 border-l border-border flex flex-col items-center pt-3 gap-3">
         {boardScoped && (
           <button type="button" onClick={() => { toggle("attention"); }}
@@ -128,6 +132,12 @@ export function SideRail({
           {count === 0 && rollup.info > 0 && (
             <span aria-hidden className="absolute -top-0 -right-1 w-2 h-2 rounded-full bg-muted-foreground" />
           )}
+        </button>
+        <button type="button" onClick={() => { toggle("voice"); }}
+                aria-expanded={shown === "voice"} aria-controls="voice-panel"
+                className="relative flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:text-foreground aria-expanded:text-foreground before:content-[''] before:absolute before:-left-2 before:top-1/2 before:-translate-y-1/2 before:w-0.5 before:h-[18px] before:rounded-full aria-expanded:before:bg-primary"
+                aria-label={`Voice: ${voice.enabled ? "on" : "off"}, ${String(voice.sessions.length)} ${voice.sessions.length === 1 ? "session" : "sessions"}`}>
+          <span className="text-lg" aria-hidden>{voice.enabled ? "🔊" : "🔈"}</span>
         </button>
       </div>
     </>

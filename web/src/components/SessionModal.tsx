@@ -25,6 +25,7 @@ import { attachTouchScroll } from "../lib/touch-scroll";
 import { isFileDrag, uploadFile, UPLOAD_MAX_BYTES } from "../lib/upload";
 import { observeViewport, overlayStyle, readViewport, type Viewport } from "../lib/visual-viewport";
 import { attachWheelGain } from "../lib/wheel-gain";
+import { VoiceToggle } from "../voice/VoiceToggle";
 
 import "@xterm/xterm/css/xterm.css";
 
@@ -65,13 +66,14 @@ interface Props {
   readonly waitingFor: string | null;
   readonly remoteControl: boolean | null;
   readonly registryStatus: RegistryStatus | null;
+  readonly sessionId: string | null;
   readonly onClose: () => void;
 }
 
 export function SessionModal({
   env, envLabel, paneId, awaitAgent = false, title = "", workspace = "", recap = null,
   recapStatus = null, recapSource = null, statusline = null, claudeName = null,
-  canAttachFiles = false, status, claudeStatus, waitingFor, remoteControl, registryStatus, onClose,
+  canAttachFiles = false, status, claudeStatus, waitingFor, remoteControl, registryStatus, sessionId, onClose,
 }: Props): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // The hairline around the terminal. Sized from the terminal's own box rather than from the space it
@@ -683,6 +685,7 @@ export function SessionModal({
               live on whichever element happened to come first, which breaks the moment one of them is
               conditional on the viewport as well as on the data. */}
           <span className="ml-auto flex shrink-0 items-center gap-2">
+            <VoiceToggle sessionId={sessionId} registryStatus={registryStatus} />
             {remoteControl === true && (
               <span
                 className="hidden text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded border border-border text-muted-foreground sm:inline"
