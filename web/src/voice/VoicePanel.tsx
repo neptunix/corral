@@ -10,6 +10,8 @@ export function VoicePanel({ onClose }: { readonly onClose: () => void }): JSX.E
   const { frame, player } = useVoice();
   const nameOf = (id: string): string => frame.entries.find((e) => e.id === id)?.name ?? id;
   const history = [...frame.entries].sort((a, b) => b.createdAt - a.createdAt);
+  const replayBlocked = "Turn voice on for this session to replay";
+  const canReplay = (e: { readonly sessionId: string }): boolean => frame.enabled && frame.sessions.includes(e.sessionId);
   const needsUnlock = frame.sessions.length > 0 && !player.unlocked;
   const [error, setError] = useState<string | null>(null);
   const run = (call: Promise<unknown>): void => {
@@ -41,7 +43,7 @@ export function VoicePanel({ onClose }: { readonly onClose: () => void }): JSX.E
                     if (mode.success) run(api.voice.mode(mode.data));
                   }}>
             <option value="summary" disabled={!frame.keys.openrouter}>
-              {frame.keys.openrouter ? "Summary" : "Summary (needs OPENROUTER_API_KEY)"}
+              {frame.keys.openrouter ? "Summary" : "Summary (needs OPENROUTER_API_KEY — speaking verbatim)"}
             </option>
             <option value="verbatim">Verbatim</option>
           </select>
@@ -83,7 +85,8 @@ export function VoicePanel({ onClose }: { readonly onClose: () => void }): JSX.E
                   <span className="text-muted-foreground">{e.kind} · {e.state}</span>
                   {e.hasAudio && (
                     <button type="button" onClick={() => { player.replay(e.id); }}
-                            className="ml-auto text-primary hover:underline">Replay</button>
+                            disabled={!canReplay(e)} title={canReplay(e) ? undefined : replayBlocked}
+                            className="ml-auto text-primary hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed">Replay</button>
                   )}
                 </span>
                 {e.note !== null && <span className="text-muted-foreground">{e.note}</span>}

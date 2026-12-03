@@ -50,7 +50,8 @@ export function SideRail({
   diagnostics, streamDown, attention, boards, envs, activeBoardId, showUnassigned, onOpen, onFixIssues,
 }: Props): JSX.Element {
   const [open, setOpen] = useState<Open>("none");
-  const { frame: voice } = useVoice();
+  const { frame: voice, player } = useVoice();
+  const soundLocked = voice.sessions.length > 0 && !player.unlocked;
   const [held, setHeld] = useState<DiagnosticsSnapshot>(emptyDiagnostics());
   const [announcement, setAnnouncement] = useState("");
   // Consumed by the auto-open itself and by the operator touching the HEALTH button. Deliberately NOT
@@ -136,8 +137,11 @@ export function SideRail({
         <button type="button" onClick={() => { toggle("voice"); }}
                 aria-expanded={shown === "voice"} aria-controls="voice-panel"
                 className="relative flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:text-foreground aria-expanded:text-foreground before:content-[''] before:absolute before:-left-2 before:top-1/2 before:-translate-y-1/2 before:w-0.5 before:h-[18px] before:rounded-full aria-expanded:before:bg-primary"
-                aria-label={`Voice: ${voice.enabled ? "on" : "off"}, ${String(voice.sessions.length)} ${voice.sessions.length === 1 ? "session" : "sessions"}`}>
+                aria-label={`Voice: ${voice.enabled ? "on" : "off"}, ${String(voice.sessions.length)} ${voice.sessions.length === 1 ? "session" : "sessions"}${soundLocked ? ", sound locked" : ""}`}>
           <span className="text-lg" aria-hidden>{voice.enabled ? "🔊" : "🔈"}</span>
+          {soundLocked && (
+            <span aria-hidden data-testid="voice-locked-mark" className="absolute -top-0 -right-1 w-2 h-2 rounded-full bg-destructive" />
+          )}
         </button>
       </div>
     </>

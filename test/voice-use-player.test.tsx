@@ -77,6 +77,29 @@ describe("usePlayer unlock", () => {
     expect(result.current.unlocked).toBe(true);
   });
 
+  it("unlocks on a gesture whose target stops propagation", () => {
+    const { result } = mount();
+    const el = document.createElement("button");
+    el.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+    document.body.append(el);
+    act(() => { fireEvent.pointerDown(el); });
+    el.remove();
+    expect(result.current.unlocked).toBe(true);
+  });
+
+  it("registers and removes its gesture listeners in the capture phase", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const { unmount } = mount();
+    unmount();
+    for (const type of ["pointerdown", "keydown"]) {
+      const added = add.mock.calls.find((c) => c[0] === type);
+      const removed = remove.mock.calls.find((c) => c[0] === type);
+      expect(added?.[2], type).toMatchObject({ capture: true });
+      expect(removed?.[2], type).toMatchObject({ capture: true });
+    }
+  });
+
   it("unlock() unlocks without an event", () => {
     const { result } = mount();
     act(() => { result.current.unlock(); });

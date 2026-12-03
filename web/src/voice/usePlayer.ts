@@ -67,11 +67,12 @@ export function usePlayer(frame: VoiceFrame | null): PlayerHandle {
   useEffect(() => {
     if (unlocked) return;
     const open = (): void => { setUnlocked(true); };
-    window.addEventListener("pointerdown", open, { once: true });
-    window.addEventListener("keydown", open, { once: true });
+    // Capture: a target's stopPropagation (VoiceToggle's) must not hide the gesture.
+    window.addEventListener("pointerdown", open, { once: true, capture: true });
+    window.addEventListener("keydown", open, { once: true, capture: true });
     return () => {
-      window.removeEventListener("pointerdown", open);
-      window.removeEventListener("keydown", open);
+      window.removeEventListener("pointerdown", open, { capture: true });
+      window.removeEventListener("keydown", open, { capture: true });
     };
   }, [unlocked]);
 

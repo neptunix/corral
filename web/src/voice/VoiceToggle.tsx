@@ -40,6 +40,7 @@ export function VoiceToggle({ sessionId, registryStatus, size }: Props): JSX.Ele
       aria-label={label}
       title={title}
       disabled={reason !== null}
+      // The row and the card are clickable; this keeps a toggle press from opening the session.
       onPointerDown={(e) => { e.stopPropagation(); }}
       onClick={(e) => { e.stopPropagation(); click(); }}
       className={`shrink-0 flex items-center justify-center rounded ${box} hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed ${on ? "text-foreground" : "text-muted-foreground"} ${dimmed ? "opacity-50" : ""}`}

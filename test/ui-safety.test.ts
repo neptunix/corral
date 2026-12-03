@@ -212,4 +212,14 @@ describe("UI wiring — every surface renders session state through sessionState
       expect(src, `link ${f}`).toContain(`${f}: link.live.${f}`);
     }
   });
+
+  it("carries sessionId on both sources, which the voice toggle needs", () => {
+    const src = read("lib/live-by-key.ts");
+    expect(src, "unassigned sessionId").toContain("sessionId: s.sessionId");
+    expect(src, "link sessionId").toContain("sessionId: link.sessionId");
+  });
+
+  it("App mounts VoiceProvider; without it toggles enable paid audio that never plays", () => {
+    expect(read("App.tsx")).toContain("<VoiceProvider");
+  });
 });

@@ -65,6 +65,11 @@ describe("VoicePanel master + mode", () => {
     expect(summaryOption().disabled).toBe(true);
     expect(summaryOption().textContent).toContain("needs OPENROUTER_API_KEY");
   });
+  it("says it is speaking verbatim while summary is selected without a key", () => {
+    mount(frame({ mode: "summary", keys: { openrouter: false, soniox: false } }));
+    expect(summaryOption().disabled).toBe(true);
+    expect(summaryOption().textContent).toContain("speaking verbatim");
+  });
   it("enables the summary option when the key exists", () => {
     mount(frame({ keys: { openrouter: true, soniox: false } }));
     expect(summaryOption().disabled).toBe(false);
@@ -168,9 +173,27 @@ describe("VoicePanel history", () => {
   });
   it("replay calls the player with the entry id", () => {
     const p = mkPlayer();
-    mount(frame({ entries: [entry("a")] }), p);
+    mount(frame({ enabled: true, sessions: ["s1"], entries: [entry("a")] }), p);
     fireEvent.click(screen.getByRole("button", { name: /replay/i }));
     expect(spies.replay).toHaveBeenCalledWith("a");
+  });
+  it("enables replay when master is on and the entry's session is enabled", () => {
+    mount(frame({ enabled: true, sessions: ["s1"], entries: [entry("a")] }));
+    const btn = screen.getByRole<HTMLButtonElement>("button", { name: /replay/i });
+    expect(btn.disabled).toBe(false);
+    expect(btn.getAttribute("title")).toBeNull();
+  });
+  it("disables replay, with a reason, when the entry's session is not enabled", () => {
+    mount(frame({ enabled: true, sessions: ["other"], entries: [entry("a")] }));
+    const btn = screen.getByRole<HTMLButtonElement>("button", { name: /replay/i });
+    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute("title")).toMatch(/voice on/i);
+    fireEvent.click(btn);
+    expect(spies.replay).not.toHaveBeenCalled();
+  });
+  it("disables replay when the master is off", () => {
+    mount(frame({ enabled: false, sessions: ["s1"], entries: [entry("a")] }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /replay/i }).disabled).toBe(true);
   });
   it("omits notes that are null", () => {
     mount(frame({ entries: [entry("a", { note: null })] }));
@@ -194,8 +217,8 @@ describe("VoicePanel failures", () => {
 });
 
 describe("SideRail voice button", () => {
-  const rail = (f: VoiceFrame) => render(
-    <VoiceContext.Provider value={{ frame: f, player: mkPlayer() }}>
+  const rail = (f: VoiceFrame, p: PlayerHandle = mkPlayer()) => render(
+    <VoiceContext.Provider value={{ frame: f, player: p }}>
       <SideRail diagnostics={null} streamDown={false} attention={{}} boards={[]} envs={{}}
                 activeBoardId="b1" showUnassigned={false} onOpen={vi.fn()} onFixIssues={vi.fn()} />
     </VoiceContext.Provider>,
@@ -214,5 +237,19 @@ describe("SideRail voice button", () => {
   it("states master off in its label", () => {
     rail(frame({ enabled: false, sessions: ["s1"] }));
     expect(screen.getByRole("button", { name: "Voice: off, 1 session" })).toBeTruthy();
+  });
+  it("announces a locked sound while a session has voice on and the player is locked", () => {
+    rail(frame({ enabled: true, sessions: ["s1"] }), mkPlayer({ unlocked: false }));
+    expect(screen.getByRole("button", { name: "Voice: on, 1 session, sound locked" })).toBeTruthy();
+    expect(screen.queryByTestId("voice-locked-mark")).not.toBeNull();
+  });
+  it("stops announcing it once unlocked", () => {
+    rail(frame({ enabled: true, sessions: ["s1"] }), mkPlayer({ unlocked: true }));
+    expect(screen.getByRole("button", { name: "Voice: on, 1 session" })).toBeTruthy();
+    expect(screen.queryByTestId("voice-locked-mark")).toBeNull();
+  });
+  it("does not announce it while no session has voice on", () => {
+    rail(frame({ enabled: true, sessions: [] }), mkPlayer({ unlocked: false }));
+    expect(screen.getByRole("button", { name: "Voice: on, 0 sessions" })).toBeTruthy();
   });
 });
