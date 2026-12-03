@@ -335,7 +335,7 @@ export function createPoller(opts: {
       }
 
       // REMOTE environments only: the local interval already covers local ones with the same reader,
-      // and a second full read every 60 s would be duplicated work with no new information — and,
+      // and a second full read every sweep would be duplicated work with no new information — and,
       // worse, a SECOND WRITER for one environment, which is the property absence-is-authoritative
       // rests on. ONE round trip per config directory, against the per-session statusline read below,
       // which is one per session.
@@ -377,9 +377,8 @@ export function createPoller(opts: {
       // Rename herdr tabs to their Claude session name (user-set names only). Best-effort: a failed
       // rename is logged and never breaks the sweep. Idempotent — once renamed, label == name → no-op.
       // Convergence note: idempotency compares against `rows[].tab`, which is refreshed by pollEnv
-      // (CHEAP_INTERVAL_MS), NOT by this sweep. It relies on CHEAP_INTERVAL_MS < RECAP_INTERVAL_MS so
-      // the label is fresh by the next sweep; if that ordering is inverted (or herdr stores the label
-      // non-verbatim) a rename re-fires each sweep — a redundant same-value SSH call, never incorrect.
+      // (CHEAP_INTERVAL_MS), NOT by this sweep. If CHEAP_INTERVAL_MS >= RECAP_INTERVAL_MS (the defaults are
+      // equal) or herdr stores the label non-verbatim, a rename can re-fire — a redundant same-value SSH call.
       //
       // The name comes from the REGISTRY, not the statusline: the capture is written only when Claude
       // renders its statusline, so an idle session's file goes stale and keeps the pre-rename name —

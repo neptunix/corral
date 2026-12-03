@@ -64,7 +64,7 @@ void (async () => {
   await sweepUploadRoot(UPLOAD_ROOT); // clear last run's dropped files (bounded disk use, no GC)
   await sweepBriefRoot(BRIEF_ROOT); // same contract for MCP spawn briefs
 
-  // recap sweep is live by default (RECAP_ENABLED=true, 60s interval); set RECAP_ENABLED=false to disable
+  // recap sweep is live by default (RECAP_ENABLED=true); set RECAP_ENABLED=false to disable
   const attention = createAttentionStore({ dataDir: BOARD_DATA_DIR, read: readPane });
   attention.init(); // load attention.json once at startup (§3.2)
   const voice = createVoiceEngine({
