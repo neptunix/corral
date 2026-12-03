@@ -24,15 +24,19 @@ a remote.
 **Voice is off until the operator makes three separate choices, and what it sends is the turn being
 spoken, never a transcript window.**
 
-1. **Opt-in per session.** A master switch and a per-session toggle must both be on. A session nobody
-   toggled is never read for voice and never sent anywhere. Both settings default to off and are
+1. **Opt-in per session.** A master switch and a per-session toggle must both be on. The opt-in
+   follows the terminal, not the session id: a session started in a toggled terminal, for example
+   after `/clear`, is read too without a new toggle. A terminal nobody toggled is never read for
+   voice and never sent anywhere. Both settings default to off and are
    persisted (settings only, never a secret).
 2. **Only while a corral browser tab is open.** With no tab there is nobody to listen, so a turn that
    finishes then is neither summarised nor synthesised, and it is not spoken later when a tab opens.
    Turning voice off cancels work in flight, and closing the last tab prevents any further provider
    call for that turn.
 3. **A key per provider, from the environment.** `OPENROUTER_API_KEY` and `SONIOX_API_KEY`. With neither set,
-   nothing leaves the machine and the browser's own speech synthesis reads the text locally.
+   corral sends nothing and the text goes to the browser's own speech synthesis. That prefers a voice
+   the browser reports as local, but a browser with only network-backed voices may send the text to
+   its own vendor, and corral cannot prevent that.
 
 What leaves, by mode: in *summary* mode, the turn's prompt and the session's final reply go to
 OpenRouter for rewriting, and the rewrite goes to the speech provider; in *verbatim* mode the reply
@@ -71,7 +75,7 @@ rather than a form; for a key that is set once, that is cheap.
 Gating on an open tab is a privacy property as much as a courtesy: audio nobody hears is content sent
 for nothing.
 
-Degrading to local speech keeps the failure mode on the operator's machine. A voice that goes silent
+Degrading to browser speech adds no destination corral chose. A voice that goes silent
 on an API error would be indistinguishable from a session that had nothing to say.
 
 ## Rejected alternatives

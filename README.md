@@ -760,14 +760,17 @@ Corral can read a session's finished turn aloud, and announce when a session is 
 until you turn it on, session by session.
 
 1. Set a key in the environment corral starts from: `OPENROUTER_API_KEY` and/or `SONIOX_API_KEY`.
-   Without either, voice still works with your browser's own speech synthesis and nothing leaves
-   your machine.
+   Without either, corral sends nothing: voice uses your browser's own speech synthesis. See
+   *Browser speech* under Privacy.
 2. Open the Voice panel from the side rail and turn the master switch on.
-3. Click the speaker on each session you want to hear. A session you did not toggle is never read.
+3. Click the speaker on each session you want to hear. The opt-in follows the terminal: a session
+   started in a terminal you toggled, for example after `/clear`, is read too without toggling
+   again. A session in a terminal you never toggled is never read.
 4. Click **Enable sound** once if the panel asks; browsers block audio until you interact.
 
 Voice speaks only while a corral browser tab is open. A turn that finishes with no tab open is
-dropped, not spoken later. Two modes: **Summary** (the default) rewrites the reply for listening
+dropped, not spoken later. Every open tab plays on its own, so two tabs speak the same turn at the
+same time; keep one tab open if that matters. Two modes: **Summary** (the default) rewrites the reply for listening
 through OpenRouter and needs `OPENROUTER_API_KEY`; without one, the panel says it is speaking
 verbatim and Summary behaves as Verbatim. **Verbatim** speaks the reply with markdown stripped. If a
 provider call fails, the turn is spoken by the browser instead and the panel's history says why.
@@ -775,7 +778,8 @@ provider call fails, the turn is spoken by the browser instead and the panel's h
 The speaker toggle is disabled for a session with no Claude session id yet, and for a remote
 environment without `claudeConfigDirs`.
 
-**Privacy.** With a key set, text leaves your machine.
+**Privacy.** With a key set, text leaves your machine. With none, corral sends nothing, but see
+*Browser speech* below.
 
 - Summary mode sends the turn's prompt and final reply to OpenRouter, then sends the rewrite to the
   speech provider. Without an OpenRouter key, or if the rewrite fails, Summary falls back to
@@ -788,6 +792,9 @@ environment without `claudeConfigDirs`.
   session is waiting for is never sent to any provider.
 - The speech provider is Soniox if its key is set, else OpenRouter. `VOICE_TTS_PROVIDER` states a
   preference; if that provider has no key, voice uses whichever one has.
+- **Browser speech.** With no key, or when a provider call fails, the text goes to your browser's
+  own speech synthesis. Voice prefers a voice the browser reports as local, but a browser with only
+  network-backed voices may send the text to its own vendor, and corral cannot prevent that.
 - Spoken text and audio for the last 50 entries are held in memory and served on the loopback API;
   they are not written to disk. `voice.json` holds only the master switch, the mode and the toggled
   session ids.
@@ -839,7 +846,9 @@ speech call fails and voice falls back to browser speech, by design.
   [`docs/adr/0006`](docs/adr/0006-corral-asks-github-for-its-own-latest-release.md).
   Third, voice sends session content: the prompt and final reply of a session you have toggled on,
   or a rewrite of them, to OpenRouter and/or Soniox. It sends nothing unless a key is set, the
-  master switch is on, and the session is toggled on. With no key, nothing leaves the machine. In
+  master switch is on, and the session is toggled on. With no key, corral sends nothing; the browser's
+  own speech synthesis reads the text, and a network-backed browser voice may send it to the
+  browser's vendor, which corral cannot prevent. In
   Summary mode without an OpenRouter key, or when the rewrite fails, the reply goes to the speech
   provider as it is. Corral never writes the keys to disk. See [Voice](#voice) and
   [`docs/adr/0011`](docs/adr/0011-voice-sends-transcript-text-to-tts-providers.md).
