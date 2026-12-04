@@ -84,7 +84,7 @@ describe("voice routes", () => {
   it("rejects a non-JSON body with 400", async () => {
     const { engine } = fakeEngine();
     const res = await createApi({ poller, envs: ENVIRONMENTS, voice: engine })
-      .request("/api/voice/master", { method: "POST", headers: { origin: ORIGIN }, body: "nope" });
+      .request("/api/voice/master", { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json" }, body: "nope" });
     expect(res.status).toBe(400);
   });
 
@@ -127,7 +127,8 @@ describe("voice POSTs are gated on Origin", () => {
       const app = createApi({ poller, envs: ENVIRONMENTS, voice: engine, allowedOrigins: [ORIGIN] });
       const res = await app.request(path, {
         method: "POST",
-        headers: { "content-type": "text/plain", ...(origin === null ? {} : { origin }) },
+        // JSON, not text/plain: the content-type gate would refuse that first and hide the Origin check.
+        headers: { "content-type": "application/json", ...(origin === null ? {} : { origin }) },
         body: JSON.stringify(body),
       });
       expect(res.status).toBe(403);
