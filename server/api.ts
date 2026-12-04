@@ -57,6 +57,8 @@ import type { PaneIdentity } from "./whoami.ts";
 import { buildWhoami, resolveSelf, resolveSelfViaPane } from "./whoami.ts";
 import { PANE_RE } from "./ws-attach-guard.ts";
 
+// Registered path of the multipart upload route; anchored so nothing else is exempt.
+const UPLOAD_PATH = /^\/api\/envs\/[^/]+\/uploads$/;
 const BID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const TID_RE = /^t_[A-Za-z0-9_-]{7}$/;
 // herdr workspace ids (e.g. "w8", "w6555cedb91c1d3"). Must not start with '-' (option-injection into
@@ -388,6 +390,16 @@ export function createApi(opts: {
     const host = c.req.header("host");
     if (host !== undefined && host !== "" && !isLoopbackHost(host)) {
       return c.json({ error: { code: "forbidden", message: "non-loopback Host rejected" } }, 403);
+    }
+    return next();
+  });
+
+  // POST only: PATCH/DELETE already force a CORS preflight, so widening this adds breakage, not safety.
+  app.use("*", async (c, next) => {
+    if (c.req.method !== "POST" || UPLOAD_PATH.test(c.req.path)) return next();
+    const type = c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase();
+    if (type !== "application/json") {
+      return c.json({ error: { code: "unsupported_media_type", message: "Content-Type must be application/json" } }, 415);
     }
     return next();
   });

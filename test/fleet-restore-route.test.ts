@@ -40,7 +40,8 @@ function appWith(result: FleetRestoreRun) {
 function post(app: ReturnType<typeof appWith>["app"], body?: string) {
   return app.request("/api/fleet/restore", {
     method: "POST",
-    ...(body !== undefined ? { body, headers: { "content-type": "application/json" } } : {}),
+    headers: { "content-type": "application/json" },
+    ...(body !== undefined ? { body } : {}),
   });
 }
 

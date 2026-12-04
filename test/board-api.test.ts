@@ -1369,7 +1369,7 @@ describe("POST close (herdr pane close)", () => {
       closePaneFn: (_e, paneId) => { closed.push(paneId); return Promise.resolve(); },
     });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(closed).toEqual(["w1:p1"]);
     expect(storage.getBoard("t")?.tasks[0]?.sessions).toHaveLength(1); // link retained
@@ -1383,7 +1383,7 @@ describe("POST close (herdr pane close)", () => {
       closePaneFn: () => Promise.reject(new Error("unreachable")),
     });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(502);
     expect(storage.getBoard("t")?.tasks[0]?.sessions).toHaveLength(1); // link retained
   });
@@ -1392,7 +1392,7 @@ describe("POST close (herdr pane close)", () => {
     const storage = createStorage(tmpDir);
     const app = createApi({ poller, envs: ENVIRONMENTS, storage, closePaneFn: () => Promise.resolve() });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w9:p9/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w9:p9/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(404);
   });
 
@@ -1400,7 +1400,7 @@ describe("POST close (herdr pane close)", () => {
     const storage = createStorage(tmpDir);
     const app = createApi({ poller, envs: ENVIRONMENTS, storage, closePaneFn: () => Promise.resolve() });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(404);
     // The CODE, not just the status: the web client branches on it to tell "already gone" (the end
     // state the caller asked for) from a refusal about a different session. Renaming it here would
@@ -1417,7 +1417,7 @@ describe("POST close (herdr pane close)", () => {
     const closed: string[] = [];
     const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, closePaneFn: (_e, p) => { closed.push(p); return Promise.resolve(); } });
     await seedTaskWithLink(app, storage, null); // link.sessionId = null
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(409);
     // Pinned for the same reason as `no_live_pane`: this is the refusal the client must NOT treat as
     // success — the pane is running someone else's session now.
@@ -1431,7 +1431,7 @@ describe("POST close (herdr pane close)", () => {
     const closed: string[] = [];
     const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, closePaneFn: (_e, p) => { closed.push(p); return Promise.resolve(); } });
     await seedTaskWithLink(app, storage, null);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(closed).toEqual(["w1:p1"]);
   });
@@ -1482,7 +1482,7 @@ describe("POST resume", () => {
       },
     });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     const link = await res.json() as { paneId: string; tabId: string; sessionId: string };
     expect(link.paneId).toBe("w1:p9");
@@ -1510,7 +1510,7 @@ describe("POST resume", () => {
       },
     });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect((seen as { cwd?: string }).cwd).toBe("/real/project/dir");
   });
@@ -1527,7 +1527,7 @@ describe("POST resume", () => {
       spawn: () => Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/real/dir", idempotent: false }),
     });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(seen).toEqual({ envId: "work-local", sid: uuid });
   });
@@ -1544,7 +1544,7 @@ describe("POST resume", () => {
       },
     });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect((seen as { cwd?: string }).cwd).toBe("/c");
   });
@@ -1556,7 +1556,7 @@ describe("POST resume", () => {
       spawn: () => Promise.reject(new Error("spawn should not be called")),
     });
     await seedTaskWithLink(app, storage, null);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(400);
     const body = await res.json() as { error: { code: string } };
     expect(body.error.code).toBe("no_session_id");
@@ -1572,7 +1572,7 @@ describe("POST resume", () => {
       spawn: () => { called = true; return Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false }); },
     });
     await seedTaskWithLink(app, storage, "$(touch x)");
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(400);
     const body = await res.json() as { error: { code: string } };
     expect(body.error.code).toBe("validation");
@@ -1590,7 +1590,7 @@ describe("POST resume", () => {
       },
     });
     await seedTaskWithLink(app, storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect((seen as { sessionName?: string }).sessionName).toBe("x-a");
     // The flags themselves are spawn.ts's job (test/spawn.test.ts pins that resume sends none); what
@@ -1633,7 +1633,7 @@ describe("POST resume", () => {
         result: undefined,
       };
     });
-    await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect((seen as { sessionName?: string }).sessionName).toBe(expected);
   });
 
@@ -1660,7 +1660,7 @@ describe("POST resume", () => {
         result: undefined,
       };
     });
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(seen).toBeDefined();
     expect((seen as { sessionName?: string }).sessionName).toBe("x-1");
@@ -1687,7 +1687,7 @@ describe("POST resume — rebinds one link by ?sid and keeps the live sibling in
       const task = { id: "t_aaaaaaa", title: "x", description: "", status: "todo", priority: null, sessions: [mk(OLD, "pX", "old:t"), mk(NEW, "pX", "new:t")], createdAt: 1, updatedAt: 1, log: [] };
       return { board: { ...b, tasks: [task] }, result: undefined };
     });
-    const res = await app.request(`/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/resume?sid=${OLD}`, { method: "POST" });
+    const res = await app.request(`/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/resume?sid=${OLD}`, { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     const sessions = storage.getBoard("t")?.tasks[0]?.sessions ?? [];
     expect(sessions).toHaveLength(2); // no duplicate
@@ -1713,7 +1713,7 @@ describe("POST resume — rebinds one link by ?sid and keeps the live sibling in
       const task = { id: "t_aaaaaaa", title: "x", description: "", status: "todo", priority: null, sessions: [mk("work-local", "wp", "wt"), mk("personal-local", "gp", "gt")], createdAt: 1, updatedAt: 1, log: [] };
       return { board: { ...b, tasks: [task] }, result: undefined };
     });
-    const res = await app.request(`/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/wp/resume?sid=${OLD}`, { method: "POST" });
+    const res = await app.request(`/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/wp/resume?sid=${OLD}`, { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     const sessions = storage.getBoard("t")?.tasks[0]?.sessions ?? [];
     expect(sessions).toHaveLength(2);
@@ -1799,7 +1799,7 @@ describe("POST close — churn-heal + poisoning safety (#1)", () => {
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "w9:p1", sessionId: S, tabId: "w9:t1" })] };
     const { app, closed } = await makeCloseApp(storage, snapshot);
     await seedLinkOnBoardT(storage, { paneId: "w9:p1", tabId: "", sessionId: S }); // broken: empty tabId
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w9:p1/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w9:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(closed).toEqual(["w9:p1"]); // pane close needs no tabId at all
   });
@@ -1811,7 +1811,7 @@ describe("POST close — churn-heal + poisoning safety (#1)", () => {
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "new:p", sessionId: S, tabId: "new:t" })] };
     const { app, closed } = await makeCloseApp(storage, snapshot);
     await seedLinkOnBoardT(storage, { paneId: "old:p", tabId: "old:t", sessionId: S });
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/new:p/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/new:p/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(closed).toEqual(["new:p"]);
   });
@@ -1823,7 +1823,7 @@ describe("POST close — churn-heal + poisoning safety (#1)", () => {
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "w9:p1", sessionId: S2, tabId: "stranger:t" })] };
     const { app, closed } = await makeCloseApp(storage, snapshot);
     await seedLinkOnBoardT(storage, { paneId: "w9:p1", tabId: "", sessionId: S });
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w9:p1/close", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w9:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(409);
     expect(closed).toEqual([]); // stranger's pane never closed
   });
@@ -1892,7 +1892,7 @@ describe("POST close — targets one of two same-pane links by ?sid", () => {
     const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, closePaneFn: (_e, paneId) => { closed.push(paneId); return Promise.resolve(); } });
     await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "T" }) });
     await seedTwo(storage);
-    const res = await app.request(`/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/close?sid=${NEW}`, { method: "POST" });
+    const res = await app.request(`/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/close?sid=${NEW}`, { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(closed).toEqual(["pX"]);
   });
@@ -1902,7 +1902,7 @@ describe("POST close — targets one of two same-pane links by ?sid", () => {
     const app = createApi({ poller, envs: ENVIRONMENTS, storage, closePaneFn: () => Promise.resolve() });
     await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "T" }) });
     await seedTwo(storage);
-    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/close?sid=not-a-uuid", { method: "POST" });
+    const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/close?sid=not-a-uuid", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(400);
   });
 });

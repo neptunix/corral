@@ -152,7 +152,7 @@ describe("GET /api/diagnostics", () => {
 describe("POST /api/diagnostics/refresh", () => {
   it("runs the refresh once and returns the snapshot", async () => {
     const { app, refreshes } = await buildTestApi();
-    const res = await app.request("/api/diagnostics/refresh", { method: "POST" });
+    const res = await app.request("/api/diagnostics/refresh", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect(refreshes()).toBe(1);
     expect(DiagnosticsSnapshotSchema.safeParse(await res.json()).success).toBe(true);
@@ -165,8 +165,8 @@ describe("POST /api/diagnostics/refresh", () => {
 
   it("throttles a rapid second POST — the first ran, the second only reads", async () => {
     const { app, refreshes } = await buildTestApi();
-    const first = await app.request("/api/diagnostics/refresh", { method: "POST" });
-    const second = await app.request("/api/diagnostics/refresh", { method: "POST" });
+    const first = await app.request("/api/diagnostics/refresh", { method: "POST", headers: { "Content-Type": "application/json" } });
+    const second = await app.request("/api/diagnostics/refresh", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     expect(refreshes()).toBe(1);
@@ -179,7 +179,7 @@ describe("POST /api/diagnostics/refresh", () => {
     // once. A floor measured only from completion would let every one of them through.
     const { app, refreshes } = await buildTestApi();
     const results = await Promise.all(
-      Array.from({ length: 5 }, async () => app.request("/api/diagnostics/refresh", { method: "POST" })),
+      Array.from({ length: 5 }, async () => app.request("/api/diagnostics/refresh", { method: "POST", headers: { "Content-Type": "application/json" } })),
     );
     expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
     expect(refreshes()).toBe(1);
@@ -187,6 +187,6 @@ describe("POST /api/diagnostics/refresh", () => {
 
   it("503 when no refresh is wired", async () => {
     const app = await buildBareApi();
-    expect((await app.request("/api/diagnostics/refresh", { method: "POST" })).status).toBe(503);
+    expect((await app.request("/api/diagnostics/refresh", { method: "POST", headers: { "Content-Type": "application/json" } })).status).toBe(503);
   });
 });

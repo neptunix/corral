@@ -125,6 +125,8 @@ describe("remote MCP listener", () => {
     const listener = await startEnvListener(deps, "http://127.0.0.1:1");
     started.push(listener);
     const sock = net.createConnection(listener.socketPath);
+    // The listener destroys the peer mid-write, so the client's own write fails with EPIPE.
+    sock.on("error", () => undefined);
     await new Promise<void>((r) => sock.once("connect", () => { r(); }));
     sock.write("x".repeat(9000));
     await new Promise<void>((r) => sock.once("close", () => { r(); }));

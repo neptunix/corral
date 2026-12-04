@@ -61,7 +61,7 @@ describe("close with ?deferred=1", () => {
     const tid = await boardWithLink(app);
     const res = await app.request(
       `/api/boards/test/tasks/${tid}/sessions/work-local/${encodeURIComponent("w1:p1")}/close?deferred=1`,
-      { method: "POST" },
+      { method: "POST", headers: { "Content-Type": "application/json" } },
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, scheduled: true });
@@ -79,7 +79,7 @@ describe("close with ?deferred=1", () => {
     const tid = await boardWithLink(app);
     const res = await app.request(
       `/api/boards/test/tasks/${tid}/sessions/work-local/${encodeURIComponent("w1:p1")}/close?deferred=1`,
-      { method: "POST" },
+      { method: "POST", headers: { "Content-Type": "application/json" } },
     );
     expect(res.status).toBe(200);
     await ran; // resolves only if the deferred closePaneFn fired
@@ -99,7 +99,7 @@ describe("close with ?deferred=1", () => {
     const tid = await boardWithLink(app);
     const res = await app.request(
       `/api/boards/test/tasks/${tid}/sessions/work-local/${encodeURIComponent("w1:p1")}/close?deferred=1`,
-      { method: "POST" },
+      { method: "POST", headers: { "Content-Type": "application/json" } },
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, scheduled: true });
@@ -122,7 +122,7 @@ describe("close with ?deferred=1", () => {
     const tid = await boardWithLink(app);
     const res = await app.request(
       `/api/boards/test/tasks/${tid}/sessions/work-local/${encodeURIComponent("w9:p9")}/close?deferred=1`,
-      { method: "POST" },
+      { method: "POST", headers: { "Content-Type": "application/json" } },
     );
     expect(res.status).toBe(404);
     expect(closed).toBe(0);
