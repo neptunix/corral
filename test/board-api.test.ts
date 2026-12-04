@@ -9,7 +9,7 @@ import { TASK_DESCRIPTION_MAX_CHARS } from "../config.ts";
 import { ENVIRONMENTS } from "../environments.ts";
 import { createApi } from "../server/api.ts";
 import type { Poller } from "../server/poller.ts";
-import { NAME_MAX, type SpawnResult } from "../server/spawn.ts";
+import { NAME_MAX, SpawnRefused, type SpawnResult } from "../server/spawn.ts";
 import { createStorage } from "../server/storage.ts";
 
 let tmpDir: string;
@@ -2307,6 +2307,21 @@ describe("POST /api/boards/:bid/tasks/:tid/spawn — unknown_repo", () => {
     expect(res.status).toBe(400);
     expect((await res.json() as { error: { code: string } }).error.code).toBe("unknown_repo");
     expect(spawned).toBe(false);
+  });
+});
+
+describe("POST /api/boards/:bid/tasks/:tid/spawn — a SpawnRefused is the caller's fault, not corral's", () => {
+  it("400s with the refusal's own code instead of a 500 spawn_error", async () => {
+    const spawn = vi.fn(() => Promise.reject(new SpawnRefused("ambiguous_cwd", "no deterministic directory")));
+    const listWorkspaces = vi.fn().mockResolvedValue([{ workspace_id: "w1", label: "corral" }]);
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage: createStorage(tmpDir), spawn, listWorkspaces });
+    await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "Test" }) });
+    const { id } = await (await app.request("/api/boards/test/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "My Task", status: "todo" }) })).json() as { id: string };
+    const res = await app.request(`/api/boards/test/tasks/${id}/spawn`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: "work-local", targetWorkspaceId: "w1", repo: "corral" }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { error: { code: string } }).error.code).toBe("ambiguous_cwd");
   });
 });
 

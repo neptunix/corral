@@ -121,6 +121,7 @@ export function composeSessionName(
 export interface SpawnOpts {
   readonly env: HerdrEnv;
   readonly taskSlug: string;
+  /** Resume only (`claude --resume` is cwd-scoped); never a fallback for a fresh spawn — ADR-0011. */
   readonly cwd: string;
   readonly repo: string | null;
   readonly assignedPaneIds: ReadonlySet<string>;
@@ -197,6 +198,49 @@ function defaultWorkspaceList(_env: HerdrEnv): Promise<{ workspace_id: string; l
   return Promise.resolve([]);
 }
 
+/** A caller-fixable spawn refusal: the route answers 400, not the generic 500 of a server fault. */
+export class SpawnRefused extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "SpawnRefused";
+    this.code = code;
+  }
+}
+
+/** Own enumerable keys only, so a workspace labelled "__proto__" resolves nothing. */
+function configuredRepoPath(env: HerdrEnv, label: string): string | null {
+  const key = label.toLowerCase();
+  for (const [name, dir] of Object.entries(env.repos)) {
+    if (name.toLowerCase() === key) return dir;
+  }
+  return null;
+}
+
+/** Landing directory for a tab joining an existing workspace; never an arbitrary pane — ADR-0011. */
+function resolveJoinCwd(args: {
+  readonly env: HerdrEnv;
+  readonly workspaceLabel: string;
+  readonly repoPath: string | null;
+  readonly panes: readonly { paneId: string; cwd: string }[];
+}): string {
+  const { env, workspaceLabel, repoPath, panes } = args;
+  // Both join shapes, not just resolve-by-repo as before (ADR-0004 §3).
+  if (repoPath !== null) return repoPath;
+  // The label IS the repo key for every space corral creates, so the root needs no caller input.
+  const byLabel = configuredRepoPath(env, workspaceLabel);
+  if (byLabel !== null) return byLabel;
+  const distinct = [...new Set(panes.map((p) => p.cwd))];
+  const sole = distinct[0];
+  if (distinct.length === 1 && sole !== undefined) return sole;
+  throw new SpawnRefused(
+    "ambiguous_cwd",
+    `no deterministic directory for workspace "${workspaceLabel}" — its panes report `
+    + `${String(distinct.length)} distinct directories and no repo was named; pass "repo" to root `
+    + "the tab at a configured repository path",
+  );
+}
+
 export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
   const { env, taskSlug, cwd, repo, assignedPaneIds } = opts;
   const spawnCommand = opts.spawnCommand ?? "claude";
@@ -250,9 +294,6 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
   // by the join branch below so the label costs no second round-trip.
   let targetWorkspaceId: string | null = opts.targetWorkspaceId ?? null;
   let resolvedSpaces: { workspace_id: string; label: string }[] | null = null;
-  // Non-null only when the caller named the repo: then the CONFIGURED path roots the new tab, not
-  // whatever directory the matched space's existing panes happen to sit in.
-  let repoRootCwd: string | null = null;
   if (opts.targetWorkspaceId === undefined && repo !== null && repoPath !== null) {
     const doWorkspaceListStrict = opts.workspaceListStrictFn;
     if (doWorkspaceListStrict === undefined) {
@@ -266,7 +307,6 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
       .filter((w) => w.label.toLowerCase() === key)
       .map((w) => w.workspace_id)
       .sort()[0] ?? null;
-    repoRootCwd = repoPath;
   }
 
   // Step 1: resolve the target workspace (join existing, or create a new one at repoPath).
@@ -279,8 +319,7 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
   let rootTab: { tabId: string; paneId: string } | null = null;
 
   if (targetWorkspaceId !== null) {
-    // Join: label from the picked workspace, cwd from one of its panes (a custom space's own path,
-    // not the repo path). panes[0].cwd is a heuristic when panes disagree; guarded fallbacks follow.
+    // Join: label from the picked workspace, directory from resolveJoinCwd.
     workspaceId = targetWorkspaceId;
     const allWss = resolvedSpaces ?? await doWorkspaceList(env);
     const targetWs = allWss.find((w) => w.workspace_id === targetWorkspaceId);
@@ -307,7 +346,6 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
       }
     } else {
       const panes = await doListPanes(env, workspaceId);
-      tabCwd = repoRootCwd ?? panes[0]?.cwd ?? repoPath ?? cwd;
 
       // Step 2 (join only): idempotency — a live tab named exactly `tabName` (the chosen suffix) that
       // already lives IN this exact workspace and isn't carded yet → rejoin it. Scope by actual pane
@@ -325,6 +363,9 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
           workspaceLabel, tabLabel: tabName, cwdSnapshot: info.cwd, idempotent: true,
         };
       }
+      // AFTER the rejoin: an adopted session keeps its own directory, so a refusal here would
+      // abort a retry that needed no directory at all.
+      tabCwd = resolveJoinCwd({ env, workspaceLabel, repoPath, panes });
     }
   } else {
     if (repoPath === null) {
