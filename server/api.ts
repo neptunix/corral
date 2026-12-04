@@ -45,7 +45,7 @@ import { buildLiveIndex, resolveLiveRow } from "./live-resolve.ts";
 import type { Poller } from "./poller.ts";
 import { writeRemoteFile } from "./remote-write.ts";
 import { isSessionBound, linkBindsSession, resolveLinkIndex } from "./session-binding.ts";
-import { composeSessionName, fallbackNamePrefix, NAME_MAX, sanitizeSlug, slugify } from "./spawn.ts";
+import { composeSessionName, fallbackNamePrefix, NAME_MAX, sanitizeSlug, slugify, SpawnRefused } from "./spawn.ts";
 import type { SpawnOpts, SpawnResult } from "./spawn.ts";
 import { aggregateAccounts } from "./statusline.ts";
 import type { Storage } from "./storage.ts";
@@ -1535,7 +1535,9 @@ export function createApi(opts: {
     // Keep a handle to the spawn so a timeout can tear down whatever it eventually creates (below).
     const spawnPromise = opts.spawn({
       env: targetEnv, taskSlug: slug, sessionName,
-      cwd: task.sessions[0]?.cwdSnapshot ?? process.cwd(),
+      // Unread on this route — `cwd` is resume-only, and this never resumes. It used to carry an
+      // unrelated session's snapshot directory, which the join path then landed in.
+      cwd: process.cwd(),
       repo: newSpaceRepo, assignedPaneIds,
       spawnCommand: targetEnv.spawnCommand,
       ...(hasTarget ? { targetWorkspaceId: parsed.data.targetWorkspaceId ?? null } : {}),
@@ -1643,6 +1645,11 @@ export function createApi(opts: {
           // refuses a workspace's last tab — pane close cascades and removes the whole workspace.
           return closePaneFn(targetEnv, r.paneId);
         }).catch(() => void 0);
+      }
+      // A refusal is the caller's to fix, so it answers 400 with its own code — the sibling guards
+      // above do the same, and 500 would read as a corral fault.
+      if (err instanceof SpawnRefused) {
+        return c.json({ error: { code: err.code, message: err.message } }, 400);
       }
       const code = timedOut ? "spawn_timeout" : "spawn_error";
       return c.json({ error: { code, message: err instanceof Error ? err.message : String(err), step: "spawn" } }, 500);

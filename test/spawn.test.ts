@@ -74,17 +74,83 @@ describe("spawnSession — create new workspace", () => {
   });
 });
 
-describe("spawnSession — join existing workspace", () => {
-  it("uses the chosen workspace and resolves cwd from its pane", async () => {
+describe("spawnSession — join existing workspace, cwd", () => {
+  const envWithRepos: HerdrEnv = { ...localEnv, repos: { Corral: "/repos/corral" } };
+
+  it("roots the tab at the configured path when a repo was named, over any pane", async () => {
     const fns = baseFns();
-    fns.listPanesFn = vi.fn().mockResolvedValue([{ paneId: "w1:p1", cwd: "/existing/corral" }]);
+    fns.listPanesFn = vi.fn().mockResolvedValue([{ paneId: "w1:p1", cwd: "/existing/worktree" }]);
     const result = await spawnSession({
       env: localEnv, taskSlug: "my-task", sessionName: "my-task-a", cwd: "/x", repo: "corral",
-      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: "/ignored", ...fns,
+      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: "/repos/corral", ...fns,
     });
     expect(fns.workspaceCreateFn).not.toHaveBeenCalled();
-    expect(fns.tabCreateFn).toHaveBeenCalledWith(localEnv, "w1", "/existing/corral", "my-task-a");
+    expect(fns.tabCreateFn).toHaveBeenCalledWith(localEnv, "w1", "/repos/corral", "my-task-a");
     expect(result.workspaceId).toBe("w1");
+  });
+
+  it("resolves the workspace label to a configured repo path when no repo was named", async () => {
+    const fns = baseFns();
+    fns.workspaceListFn = vi.fn().mockResolvedValue([{ workspace_id: "w1", label: "corral" }]);
+    // Panes straddle a worktree and the root — the case that used to pick one at random.
+    fns.listPanesFn = vi.fn().mockResolvedValue([
+      { paneId: "w1:p1", cwd: "/repos/corral/.claude/worktrees/feat" },
+      { paneId: "w1:p2", cwd: "/repos/corral" },
+    ]);
+    await spawnSession({
+      env: envWithRepos, taskSlug: "my-task", sessionName: "my-task-a", cwd: "/x", repo: null,
+      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: null, ...fns,
+    });
+    expect(fns.tabCreateFn).toHaveBeenCalledWith(envWithRepos, "w1", "/repos/corral", "my-task-a");
+  });
+
+  it("takes the panes' cwd when they all agree and the label names no configured repo", async () => {
+    const fns = baseFns();
+    fns.workspaceListFn = vi.fn().mockResolvedValue([{ workspace_id: "w1", label: "scratch" }]);
+    fns.listPanesFn = vi.fn().mockResolvedValue([
+      { paneId: "w1:p1", cwd: "/scratch" }, { paneId: "w1:p2", cwd: "/scratch" },
+    ]);
+    await spawnSession({
+      env: envWithRepos, taskSlug: "my-task", sessionName: "my-task-a", cwd: "/x", repo: null,
+      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: null, ...fns,
+    });
+    expect(fns.tabCreateFn).toHaveBeenCalledWith(envWithRepos, "w1", "/scratch", "my-task-a");
+  });
+
+  it("refuses rather than guessing when the panes disagree and nothing names a repo", async () => {
+    const fns = baseFns();
+    fns.workspaceListFn = vi.fn().mockResolvedValue([{ workspace_id: "w1", label: "scratch" }]);
+    fns.listPanesFn = vi.fn().mockResolvedValue([
+      { paneId: "w1:p1", cwd: "/home/someone" }, { paneId: "w1:p2", cwd: "/scratch" },
+    ]);
+    await expect(spawnSession({
+      env: envWithRepos, taskSlug: "my-task", sessionName: "my-task-a", cwd: "/x", repo: null,
+      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: null, ...fns,
+    })).rejects.toThrow(/no deterministic directory for workspace "scratch"/);
+    expect(fns.tabCreateFn).not.toHaveBeenCalled();
+    expect(fns.paneRunFn).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the workspace reports no panes at all", async () => {
+    const fns = baseFns();
+    fns.workspaceListFn = vi.fn().mockResolvedValue([{ workspace_id: "w1", label: "scratch" }]);
+    fns.listPanesFn = vi.fn().mockResolvedValue([]);
+    await expect(spawnSession({
+      env: envWithRepos, taskSlug: "my-task", sessionName: "my-task-a", cwd: "/x", repo: null,
+      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: null, ...fns,
+    })).rejects.toThrow(/0 distinct directories/);
+  });
+
+  it("never resolves an inherited key — a workspace labelled __proto__ is not a repo", async () => {
+    const fns = baseFns();
+    fns.workspaceListFn = vi.fn().mockResolvedValue([{ workspace_id: "w1", label: "__proto__" }]);
+    fns.listPanesFn = vi.fn().mockResolvedValue([
+      { paneId: "w1:p1", cwd: "/a" }, { paneId: "w1:p2", cwd: "/b" },
+    ]);
+    await expect(spawnSession({
+      env: envWithRepos, taskSlug: "my-task", sessionName: "my-task-a", cwd: "/x", repo: null,
+      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: null, ...fns,
+    })).rejects.toThrow(/no deterministic directory/);
   });
 });
 
@@ -116,6 +182,24 @@ describe("spawnSession — idempotency (scoped to the joined workspace by pane m
     });
     expect(result.idempotent).toBe(false);
     expect(fns.tabCreateFn).toHaveBeenCalled();
+  });
+
+  // An adopted session keeps its own directory, so the cwd refusal must not reach this path.
+  it("rejoins even when the panes disagree and nothing names a repo", async () => {
+    const fns = baseFns();
+    fns.workspaceListFn = vi.fn().mockResolvedValue([{ workspace_id: "w1", label: "scratch" }]);
+    fns.listPanesFn = vi.fn().mockResolvedValue([
+      { paneId: "w1:p1", cwd: "/scratch" }, { paneId: "w1:p9", cwd: "/scratch/wt" },
+    ]);
+    fns.listFn = vi.fn().mockResolvedValue([makeRow("w1:p9", "my-task-a", "scratch")]);
+    fns.paneGetFn = vi.fn().mockResolvedValue({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", cwd: "/scratch/wt" });
+    const result = await spawnSession({
+      env: localEnv, taskSlug: "my-task", sessionName: "my-task-a", cwd: "/x", repo: null,
+      assignedPaneIds: new Set(), targetWorkspaceId: "w1", repoPath: null, ...fns,
+    });
+    expect(result.idempotent).toBe(true);
+    expect(result.cwdSnapshot).toBe("/scratch/wt");
+    expect(fns.tabCreateFn).not.toHaveBeenCalled();
   });
 });
 
