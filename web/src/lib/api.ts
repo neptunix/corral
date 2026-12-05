@@ -3,9 +3,12 @@ import { BoardSchema } from "@shared/board-schema";
 import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import { DiagnosticsSnapshotSchema } from "@shared/diagnostics-schema";
 import type { PaneRead } from "@shared/schema";
+import type { VoiceMode } from "@shared/voice-schema";
 import { z } from "zod";
 
 const base = "";
+
+const VoiceTextSchema = z.object({ text: z.string() });
 
 const ErrorBodySchema = z.object({
   error: z
@@ -203,5 +206,17 @@ export const api = {
     // the caller renders that as an operator-facing line, never as silence.
     refresh: async (): Promise<DiagnosticsSnapshot> =>
       DiagnosticsSnapshotSchema.parse(await req<unknown>("/api/diagnostics/refresh", { method: "POST" })),
+  },
+  voice: {
+    master: (enabled: boolean) =>
+      req<{ ok: boolean }>("/api/voice/master", { method: "POST", body: JSON.stringify({ enabled }) }),
+    mode: (mode: VoiceMode) =>
+      req<{ ok: boolean }>("/api/voice/mode", { method: "POST", body: JSON.stringify({ mode }) }),
+    session: (sessionId: string, enabled: boolean) =>
+      req<{ ok: boolean }>("/api/voice/session", { method: "POST", body: JSON.stringify({ sessionId, enabled }) }),
+    text: async (id: string): Promise<string> =>
+      VoiceTextSchema.parse(await req<unknown>(`/api/voice/entries/${encodeURIComponent(id)}`)).text,
+    // An <audio> src, not a fetch, so it bypasses `req`.
+    clipUrl: (id: string): string => `${base}/api/voice/clip/${encodeURIComponent(id)}`,
   },
 };

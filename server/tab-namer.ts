@@ -10,7 +10,7 @@ export interface RenameOp {
 
 /**
  * A pane's name as Claude's session registry has it — the pair `rebuild()` merges onto a SessionRow,
- * which the 60 s sweep cannot read off its own rows (those come from `perEnv`, before that merge).
+ * which the recap sweep cannot read off its own rows (those come from `perEnv`, before that merge).
  *
  * `userSet` is a BIT, not SessionRow's tri-state: "no registry record for this pane" and "a record
  * whose name Claude derived" are different facts but the same decision here, so the accessor collapses

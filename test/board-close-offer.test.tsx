@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { BoardFrame as BoardType, BoardState, EnrichedSessionLink, EnrichedTask } from "@shared/board-schema";
 import { EMPTY_DIAGNOSTICS } from "@shared/diagnostics-schema";
+import { emptyVoiceFrame } from "@shared/voice-schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,7 +53,7 @@ function makeTask(overrides: Partial<EnrichedTask> = {}): EnrichedTask {
 function renderWith(task: EnrichedTask): void {
   const boardState: BoardState = {
     board: { ...BOARD, tasks: [task] }, tasks: [task], unassigned: [], envs: {}, attention: {},
-    accounts: [], diagnostics: EMPTY_DIAGNOSTICS,
+    accounts: [], diagnostics: EMPTY_DIAGNOSTICS, voice: emptyVoiceFrame(),
   };
   render(<Board boardState={boardState} boards={[boardState.board]} onOpenSession={vi.fn()}
     onMarkOptimistic={vi.fn()} onClearOptimistic={vi.fn()} onBoardStateChange={vi.fn()}

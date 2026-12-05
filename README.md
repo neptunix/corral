@@ -22,6 +22,8 @@ you work on, and lets you respond in place.
   tells you which session blocked or finished, with a tail of its output.
 - **Live terminal** — click a card, get a fully bidirectional xterm.js terminal attached to
   the real session over WebSocket; close the modal and control returns to your own terminal.
+- **Voice** — opt-in spoken summaries of finished and blocked turns, played in the browser tab
+  (see [Voice](#voice)).
 - **Spawn** — launch new agent sessions into a chosen environment and repo from the UI.
 - **Multi-environment** — local sockets and remote boxes over SSH, in one view.
 - **Multi-account Claude** — work and personal Claude accounts side by side, each with its
@@ -752,6 +754,61 @@ If you installed the context-pressure hook, register it under both events in the
 The dirs you install into must match each environment's `claudeConfigDirs` in
 `environments.json` — that's exactly where corral looks for the metrics file.
 
+## Voice
+
+Corral can read a session's finished turn aloud, and announce when a session is blocked. It is off
+until you turn it on, session by session.
+
+1. Set a key in the environment corral starts from: `OPENROUTER_API_KEY` and/or `SONIOX_API_KEY`.
+   Without either, corral sends nothing: voice uses your browser's own speech synthesis. See
+   *Browser speech* under Privacy.
+2. Open the Voice panel from the side rail and turn the master switch on.
+3. Click the speaker on each session you want to hear. The opt-in follows the terminal: a session
+   started in a terminal you toggled, for example after `/clear`, is read too without toggling
+   again. A session in a terminal you never toggled is never read.
+4. Click **Enable sound** once if the panel asks; browsers block audio until you interact.
+
+Voice speaks only while a corral browser tab is open. A turn that finishes with no tab open is
+dropped, not spoken later. Every open tab plays on its own, so two tabs speak the same turn at the
+same time; keep one tab open if that matters. Two modes: **Summary** (the default) rewrites the reply for listening
+through OpenRouter and needs `OPENROUTER_API_KEY`; without one, the panel says it is speaking
+verbatim and Summary behaves as Verbatim. **Verbatim** speaks the reply with markdown stripped. If a
+provider call fails, the turn is spoken by the browser instead and the panel's history says why.
+
+The speaker toggle is disabled for a session with no Claude session id yet, and for a remote
+environment without `claudeConfigDirs`.
+
+**Privacy.** With a key set, text leaves your machine. With none, corral sends nothing, but see
+*Browser speech* below.
+
+- Summary mode sends the turn's prompt and final reply to OpenRouter, then sends the rewrite to the
+  speech provider. Without an OpenRouter key, or if the rewrite fails, Summary falls back to
+  Verbatim: the reply goes to the speech provider as it is. So with only a `SONIOX_API_KEY`, the
+  unsummarised reply goes to Soniox.
+- Verbatim mode sends the reply alone to the speech provider.
+- Every spoken turn is prefixed with the session's short name (up to four words, from Claude's
+  session name or the tab label), so it is sent too.
+- A blocked session sends a fixed phrase containing that name, such as `<name> needs you`. What the
+  session is waiting for is never sent to any provider.
+- The speech provider is Soniox if its key is set, else OpenRouter. `VOICE_TTS_PROVIDER` states a
+  preference; if that provider has no key, voice uses whichever one has.
+- **Browser speech.** With no key, or when a provider call fails, the text goes to your browser's
+  own speech synthesis. Voice prefers a voice the browser reports as local, but a browser with only
+  network-backed voices may send the text to its own vendor, and corral cannot prevent that.
+- Spoken text and audio for the last 50 entries are held in memory and served on the loopback API;
+  they are not written to disk. `voice.json` holds only the master switch, the mode and the toggled
+  session ids.
+- Keys are read from the environment and corral never writes them to a file, because the board data
+  directory (`BOARD_DATA_DIR`, default `$CORRAL_HOME`) is auto-committed.
+
+See [`docs/adr/0011`](docs/adr/0011-voice-sends-transcript-text-to-tts-providers.md).
+
+Tunables are listed under [Configuration](#configuration-env-vars). The two OpenRouter speech
+settings, `VOICE_OPENROUTER_TTS_MODEL` and `VOICE_OPENROUTER_VOICE`, ship with defaults
+(`openai/gpt-4o-mini-tts`, `alloy`) that are **not verified**: OpenRouter's speech documentation
+names neither. Set them to a model and voice OpenRouter actually serves. If the pair is wrong the
+speech call fails and voice falls back to browser speech, by design.
+
 ## Security model
 
 - **Loopback only** — the server binds `127.0.0.1` and refuses anything else; there is no
@@ -778,15 +835,23 @@ The dirs you install into must match each environment's `claudeConfigDirs` in
   interpolation; remote commands quote user tokens with `shell-quote`.
 - **Environments are trusted startup config** — never writable through the API.
 - **Outbound traffic is nameable** — `ssh` to whichever remote environments you configured is
-  inherent to using them and has no switch; on top of that, two optional checks can be turned off
-  independently: the self-diagnostics remote probe's own SSH round (`REMOTE_PROBE_ENABLED`), and
-  one request to `api.github.com` asking whether this repository has a newer release
-  (`UPDATE_CHECK_ENABLED`). The GitHub request carries no body, no query and nothing
-  about your fleet, and never follows a redirect; GitHub sees the request and your IP, as it would
-  for a `git fetch`. Behind a cache it runs once every six hours after an answer and once every
-  fifteen minutes after a failure — so a repository GitHub cannot answer for at all, such as a fork
-  with no releases yet, costs about a hundred requests a day rather than four.
-  Set either variable to `false` to stop that half. See [`docs/adr/0006`](docs/adr/0006-corral-asks-github-for-its-own-latest-release.md).
+  inherent to using them and has no switch; on top of that, there are three optional destinations.
+  First, the self-diagnostics remote probe's own SSH round
+  (`REMOTE_PROBE_ENABLED`). Second, one request to `api.github.com` asking whether this repository has a newer
+  release (`UPDATE_CHECK_ENABLED`): it carries no body, no query and nothing about your fleet, and
+  never follows a redirect; GitHub sees the request and your IP, as it would for a `git fetch`. Behind
+  a cache it runs once every six hours after an answer and once every fifteen minutes after a failure
+  — so a repository GitHub cannot answer for at all, such as a fork with no releases yet, costs about
+  a hundred requests a day rather than four. Set either variable to `false` to stop that half. See
+  [`docs/adr/0006`](docs/adr/0006-corral-asks-github-for-its-own-latest-release.md).
+  Third, voice sends session content: the prompt and final reply of a session you have toggled on,
+  or a rewrite of them, to OpenRouter and/or Soniox. It sends nothing unless a key is set, the
+  master switch is on, and the session is toggled on. With no key, corral sends nothing; the browser's
+  own speech synthesis reads the text, and a network-backed browser voice may send it to the
+  browser's vendor, which corral cannot prevent. In
+  Summary mode without an OpenRouter key, or when the rewrite fails, the reply goes to the speech
+  provider as it is. Corral never writes the keys to disk. See [Voice](#voice) and
+  [`docs/adr/0011`](docs/adr/0011-voice-sends-transcript-text-to-tts-providers.md).
 
 ## Configuration (env vars)
 
@@ -795,7 +860,9 @@ cheap poll driving the attention feed) · `ATTENTION_MIN_WORK_MS` (600000 — a 
 must run ≥10 min for its finish to count) · `CORRAL_HOME` (`~/.corral`) ·
 `CORRAL_CONFIG` (`$CORRAL_HOME/environments.json`) · `BOARD_DATA_DIR` (defaults to
 `$CORRAL_HOME` — see Architecture for why this must be a fresh directory) ·
-`RECAP_ENABLED` (true) · `STATUSLINE_ENABLED` (true) · `FOCUS_TRANSLATION_ENABLED` (true — corral
+`RECAP_ENABLED` (true) · `RECAP_INTERVAL_MS` (30000 — the recap sweep's interval: remote
+environments' session reads, statusline capture and tab renames; voice notices a remote session's
+finished turn at this cadence) · `STATUSLINE_ENABLED` (true) · `FOCUS_TRANSLATION_ENABLED` (true — corral
 focuses a session's herdr tab when you open its terminal and restores the previously focused tab when
 you close it, so the pane goes through a real focus-out and Claude *can* write its own recap again. Note
 that Claude also refuses to write one unless the account's rate-limit status is exactly `allowed`, which
@@ -820,6 +887,13 @@ exists; the `update-check` row then reads `n/a` naming this switch, and no outbo
 made at all).
 It also reads `$CORRAL_HOME/config.json` for `hooks.ctxThresholds` and `hooks.cardSignal` — see
 [Claude context-pressure hook](#claude-context-pressure-hook).
+
+[Voice](#voice): `OPENROUTER_API_KEY` / `SONIOX_API_KEY` (unset — environment only; empty or
+whitespace counts as unset) · `VOICE_TTS_PROVIDER` (`soniox` or `openrouter`, a preference: with no key for it, the other
+provider is used; unset picks from the keys, Soniox first) · `VOICE_OPENROUTER_MODEL` (`openai/gpt-4o-mini` — the Summary-mode rewriter) ·
+`VOICE_OPENROUTER_TTS_MODEL` (`openai/gpt-4o-mini-tts`, unverified, see Voice) · `VOICE_OPENROUTER_VOICE`
+(`alloy`, unverified) · `VOICE_SONIOX_MODEL` (`tts-rt-v2`) · `VOICE_SONIOX_VOICE` (`Kayla`) ·
+`VOICE_LANGUAGE` (`en`) · `VOICE_SPOKEN_MAX_CHARS` (3800, floor 200).
 
 [MCP server](#mcp-server): `CORRAL_URL` (defaults to `http://127.0.0.1:$HERDR_DASH_PORT` — read by
 the MCP process **and** by `corral-claude-hook.sh`'s card-empty check, see the note there) ·

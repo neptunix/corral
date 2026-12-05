@@ -206,10 +206,20 @@ describe("UI wiring — every surface renders session state through sessionState
   // ...and the map those props read from must not cross-wire them either. Two builders fill it — the
   // unassigned SessionRows and the enriched board links — and both are as swappable as the call site.
   it("builds liveByKey from the matching field on both sources", () => {
-    const src = read("App.tsx");
+    const src = read("lib/live-by-key.ts");
     for (const f of STATE_FIELDS) {
       expect(src, `unassigned ${f}`).toContain(`${f}: s.${f}`);
       expect(src, `link ${f}`).toContain(`${f}: link.live.${f}`);
     }
+  });
+
+  it("carries sessionId on both sources, which the voice toggle needs", () => {
+    const src = read("lib/live-by-key.ts");
+    expect(src, "unassigned sessionId").toContain("sessionId: s.sessionId");
+    expect(src, "link sessionId").toContain("sessionId: link.sessionId");
+  });
+
+  it("App mounts VoiceProvider; without it toggles enable paid audio that never plays", () => {
+    expect(read("App.tsx")).toContain("<VoiceProvider");
   });
 });

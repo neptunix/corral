@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { BoardFrame as BoardType, BoardState, EnrichedTask, SpawnPreset, Task } from "@shared/board-schema";
 import { EMPTY_DIAGNOSTICS } from "@shared/diagnostics-schema";
+import { emptyVoiceFrame } from "@shared/voice-schema";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +45,7 @@ function makeStoredTask(overrides: Partial<Task> = {}): Task {
 function makeBoardState(overrides: Partial<BoardState> = {}): BoardState {
   return {
     board: makeBoard(), tasks: [], unassigned: [], envs: {}, attention: {}, accounts: [],
-    diagnostics: EMPTY_DIAGNOSTICS, ...overrides,
+    diagnostics: EMPTY_DIAGNOSTICS, voice: emptyVoiceFrame(), ...overrides,
   };
 }
 

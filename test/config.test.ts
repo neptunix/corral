@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 
 import {
   ATTENTION_MIN_WORK_MS, BOARD_DATA_DIR, BRIEF_ROOT, CHEAP_INTERVAL_MS, CORRAL_HOME,
-  FOCUS_TRANSLATION_ENABLED, intFromEnv,
+  FOCUS_TRANSLATION_ENABLED, intFromEnv, keyOf,
   LIST_TIMEOUT, RECAP_ENABLED, RECAP_INTERVAL_MS, RECAP_TAIL_BYTES,
   RECAP_READ_TIMEOUT_MS, RECAP_CONTENT_MAX, REMOTE_PROBE_ENABLED,
   TAB_RENAME_ENABLED, UPDATE_CHECK_ENABLED, ZOMBIE_REAP_GRACE_MS,
@@ -47,7 +47,7 @@ describe("intFromEnv", () => {
 
 describe("RECAP config defaults", () => {
   it("RECAP_ENABLED defaults to true", () => { expect(RECAP_ENABLED).toBe(true); });
-  it("RECAP_INTERVAL_MS defaults to 60000", () => { expect(RECAP_INTERVAL_MS).toBe(60000); });
+  it("RECAP_INTERVAL_MS defaults to 30000", () => { expect(RECAP_INTERVAL_MS).toBe(30000); });
   it("RECAP_TAIL_BYTES defaults to 262144", () => { expect(RECAP_TAIL_BYTES).toBe(262144); });
   it("RECAP_READ_TIMEOUT_MS defaults to 8000", () => { expect(RECAP_READ_TIMEOUT_MS).toBe(8000); });
   it("RECAP_CONTENT_MAX defaults to 4096", () => { expect(RECAP_CONTENT_MAX).toBe(4096); });
@@ -148,5 +148,12 @@ describe("shipped reaper defaults", () => {
     // console line at boot.
     expect(resolveReapGrace(ZOMBIE_REAP_GRACE_MS, CHEAP_INTERVAL_MS, LIST_TIMEOUT))
       .toEqual({ ms: ZOMBIE_REAP_GRACE_MS, message: null });
+  });
+});
+
+describe("keyOf", () => {
+  it("returns the trimmed key, and null for absent, empty or whitespace-only", () => {
+    expect(keyOf(" sk-1 \n")).toBe("sk-1");
+    expect([keyOf(undefined), keyOf(""), keyOf("  \t")]).toEqual([null, null, null]);
   });
 });

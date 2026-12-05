@@ -1,0 +1,8 @@
+{"type":"permission-mode","permissionMode":"default","sessionId":"sess_1"}
+{"type":"user","isSidechain":false,"isMeta":false,"cwd":"/repo/path","message":{"role":"user","content":"Add a retry to the fetch helper."}}
+{"type":"assistant","isSidechain":false,"message":{"id":"msg_1","model":"model-x","stop_reason":"tool_use","content":[{"type":"thinking","thinking":"plan"},{"type":"text","text":"Looking at the helper."},{"type":"tool_use","id":"tu_1","name":"Read","input":{}}]}}
+{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu_1","content":"file body"}]}}
+{"type":"user","isSidechain":false,"isMeta":false,"message":{"role":"user","content":[{"type":"text","text":"Keep it small."}]}}
+{"type":"assistant","isSidechain":false,"message":{"id":"msg_2","model":"model-x","stop_reason":"end_turn","content":[{"type":"text","text":"Added a retry."}]}}
+{"type":"assistant","isSidechain":false,"message":{"id":"msg_2","model":"model-x","stop_reason":"end_turn","content":[{"type":"text","text":"It tries three times."}]}}
+{"type":"last-prompt","lastPrompt":"Keep it small."}

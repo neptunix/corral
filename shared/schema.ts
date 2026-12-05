@@ -98,7 +98,7 @@ export const SessionRowSchema = z.object({
   statusline: StatuslineDataSchema.nullable().default(null),
   statuslineStatus: StatuslineStatusSchema.nullable().default(null),
   // Claude's OWN session state, from <claude-config-dir>/sessions/<pid>.json. Exactly ONE writer per
-  // environment fills these: a 3 s interval for local environments, the 60 s sweep for remote ones,
+  // environment fills these: a 3 s interval for local environments, the recap sweep for remote ones,
   // both doing full directory reads through the same reader — so absence is always authoritative and
   // there is no precedence rule between them.
   // `claudeStatus` is Claude's idle | busy | waiting | shell, distinct from `status`, which is herdr's

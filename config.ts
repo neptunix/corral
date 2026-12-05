@@ -14,6 +14,11 @@ export function intFromEnv(name: string, fallback: number, opts?: { min?: number
   return n;
 }
 
+export function keyOf(v: string | undefined): string | null {
+  const trimmed = v?.trim() ?? "";
+  return trimmed === "" ? null : trimmed;
+}
+
 export const HOST = process.env.HERDR_DASH_HOST ?? "127.0.0.1";
 export const PORT = intFromEnv("HERDR_DASH_PORT", 8787, { min: 1 });
 export const CHEAP_INTERVAL_MS = intFromEnv("HERDR_DASH_POLL_MS", 30000, { min: 1 }); // durable, not instant
@@ -45,7 +50,20 @@ export const AMBIENT_HERDR_SOCKET = process.env.HERDR_SOCKET_PATH ?? null;
 
 // Recap capture configuration
 export const RECAP_ENABLED = process.env.RECAP_ENABLED !== "false";
-export const RECAP_INTERVAL_MS = intFromEnv("RECAP_INTERVAL_MS", 60000, { min: 1 });
+export const RECAP_INTERVAL_MS = intFromEnv("RECAP_INTERVAL_MS", 30000, { min: 1 });
+
+// Voice (spoken turn summaries); no TTS provider configured disables the feature
+const ttsProviderEnv = process.env.VOICE_TTS_PROVIDER;
+export const VOICE_TTS_PROVIDER: "soniox" | "openrouter" | null =
+  ttsProviderEnv === "soniox" || ttsProviderEnv === "openrouter" ? ttsProviderEnv : null;
+export const VOICE_OPENROUTER_MODEL = process.env.VOICE_OPENROUTER_MODEL ?? "openai/gpt-4o-mini";
+export const VOICE_OPENROUTER_TTS_MODEL = process.env.VOICE_OPENROUTER_TTS_MODEL ?? "openai/gpt-4o-mini-tts";
+export const VOICE_OPENROUTER_VOICE = process.env.VOICE_OPENROUTER_VOICE ?? "alloy";
+export const VOICE_SONIOX_MODEL = process.env.VOICE_SONIOX_MODEL ?? "tts-rt-v2";
+export const VOICE_SONIOX_VOICE = process.env.VOICE_SONIOX_VOICE ?? "Kayla";
+export const VOICE_LANGUAGE = process.env.VOICE_LANGUAGE ?? "en";
+export const VOICE_SPOKEN_MAX_CHARS = intFromEnv("VOICE_SPOKEN_MAX_CHARS", 3800, { min: 200 });
+export const VOICE_HISTORY_MAX = 50;
 export const RECAP_TAIL_BYTES = intFromEnv("RECAP_TAIL_BYTES", 262144, { min: 1 });
 export const RECAP_READ_TIMEOUT_MS = intFromEnv("RECAP_READ_TIMEOUT_MS", 8000, { min: 1 });
 export const RECAP_CONTENT_MAX = intFromEnv("RECAP_CONTENT_MAX", 4096, { min: 1 });
