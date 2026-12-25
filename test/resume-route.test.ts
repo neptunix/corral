@@ -50,7 +50,7 @@ async function setup(over?: {
   const spawn = vi.fn(over?.spawn ?? (() => Promise.resolve(spawned)));
   const app = createApi({
     poller, envs: [env], storage, spawn, resumeGuard: guard,
-    listFresh: over?.listFresh ?? (() => Promise.resolve([])),
+    listFresh: over?.listFresh ?? (() => Promise.resolve(snapshot.sessions)),
     sessionCwd: over?.sessionCwd ?? (() => Promise.resolve("/repo/path")),
     closePaneFn: () => Promise.resolve(),
     closeDeferMs: 0,
@@ -134,6 +134,7 @@ describe("POST resume — guard", () => {
     const closed = await t.app.request(`${t.base}/w1:p9/close${query}`, { method: "POST", headers: json });
     expect(closed.status).toBe(200);
     await vi.waitFor(() => { expect(t.guard.isHeld("local", SID)).toBe(false); });
+    t.snapshot.sessions = []; // the closed pane leaves the listing
     expect((await t.resume(undefined, "w1:p9")).status).toBe(200);
     expect(t.spawn).toHaveBeenCalledTimes(2);
   });

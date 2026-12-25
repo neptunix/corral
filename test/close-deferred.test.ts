@@ -55,6 +55,7 @@ describe("close with ?deferred=1", () => {
     let closed = 0;
     const app = createApi({
       poller, envs: ENVIRONMENTS, storage: createStorage(tmpDir),
+      listFresh: () => Promise.resolve(snap.sessions),
       closePaneFn: async () => { closed += 1; },
       closeDeferMs: 60_000, // deliberately huge; the impl unref()s it, so it cannot hold the worker open
     });
@@ -73,6 +74,7 @@ describe("close with ?deferred=1", () => {
     const ran = new Promise<void>((resolve) => { release = resolve; });
     const app = createApi({
       poller, envs: ENVIRONMENTS, storage: createStorage(tmpDir),
+      listFresh: () => Promise.resolve(snap.sessions),
       closePaneFn: async () => { release(); },
       closeDeferMs: 1,
     });
@@ -93,6 +95,7 @@ describe("close with ?deferred=1", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const app = createApi({
       poller, envs: ENVIRONMENTS, storage: createStorage(tmpDir),
+      listFresh: () => Promise.resolve(snap.sessions),
       closePaneFn: async () => { throw new Error("boom: pane close failed"); },
       closeDeferMs: 1,
     });
@@ -116,6 +119,7 @@ describe("close with ?deferred=1", () => {
     let closed = 0;
     const app = createApi({
       poller, envs: ENVIRONMENTS, storage: createStorage(tmpDir),
+      listFresh: () => Promise.resolve(snap.sessions),
       closePaneFn: async () => { closed += 1; },
       closeDeferMs: 1,
     });

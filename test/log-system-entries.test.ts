@@ -72,6 +72,7 @@ function makeApi(boards: Board[], sessions: readonly SessionRow[], extra: { spaw
   const storage = createStorage(dir);
   return {
     app: createApi({ poller, envs: ENVIRONMENTS, storage,
+      listFresh: () => Promise.resolve([...sessions]),
       ...(extra.spawn === undefined ? {} : { spawn: extra.spawn }),
       ...(extra.closePaneFn === undefined ? {} : { closePaneFn: extra.closePaneFn }),
       closeDeferMs: 1 }),

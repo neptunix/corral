@@ -277,14 +277,17 @@ const EditTaskBodySchema = PatchTaskBodySchema.extend({ baseRev: z.string().opti
  * `kind` is restricted to `note` for now: every other kind is a system event corral stamps itself on
  * the route that caused it, so accepting one here would let a session forge a lifecycle line.
  */
-const AppendLogBodySchema = z.object({
+const NoteShape = {
   kind: LogKindSchema.extract(["note"]),
   // The length cap is applied below with a message that says by how much, not here as a schema
   // bound; the min() is what makes "wrote nothing" an error instead of an entry saying nothing.
   text: z.string().trim().min(1),
-  env: z.string(),
-  paneId: z.string(),
-});
+};
+// `never` keeps the two writers exclusive: a mixed body matches neither.
+const AppendLogBodySchema = z.union([
+  z.object({ ...NoteShape, env: z.string(), paneId: z.string(), source: z.never().optional() }),
+  z.object({ ...NoteShape, source: z.literal("operator"), env: z.never().optional(), paneId: z.never().optional() }),
+]);
 
 const AttachBodySchema = z.object({
   env: z.string(),
@@ -965,19 +968,20 @@ export function createApi(opts: {
     if (!BID_RE.test(bid)) return c.json({ error: { code: "validation", message: "bad boardId" } }, 400);
     const tid = c.req.param("tid");
     if (!TID_RE.test(tid)) return c.json({ error: { code: "validation", message: "bad taskId" } }, 400);
-    const { kind, text, env, paneId } = parsed.data;
+    const { kind, text } = parsed.data;
+    const pane = parsed.data.source === undefined ? { env: parsed.data.env, paneId: parsed.data.paneId } : null;
     // Refused, not truncated: a note is a thought, and a cut one loses its conclusion. The overage
     // is named so the writer can shorten by that much and log again.
     if (text.length > LOG_ENTRY_TEXT_MAX) {
       return c.json({ error: { code: "too_long", message: logTooLong(text.length) } }, 400);
     }
-    if (!opts.envs.find((e) => e.id === env)) {
+    if (pane !== null && !opts.envs.find((e) => e.id === pane.env)) {
       return c.json({ error: { code: "validation", message: "unknown env" } }, 400);
     }
     // The same guard the neighbouring body routes apply (attach, detach). Nothing here does more than
     // a snapshot lookup with it, but an exception to that discipline is an exception someone has to
     // explain later.
-    if (!PANE_RE.test(paneId)) {
+    if (pane !== null && !PANE_RE.test(pane.paneId)) {
       return c.json({ error: { code: "validation", message: "bad paneId" } }, 400);
     }
     const sessions = opts.poller.getSnapshot().sessions;
@@ -994,7 +998,7 @@ export function createApi(opts: {
       if (old === undefined) return { board: existing, result: "not_found" };
       // Resolved from the fleet INSIDE the lock: the writer may be bound to any card, but a card
       // deleted between the read and the write is a 404 rather than a silent write.
-      const source = resolveLogSource(old, allBoards, { env, paneId }, sessions);
+      const source = pane === null ? "operator" : resolveLogSource(old, allBoards, pane, sessions);
       if (source === null) return { board: existing, result: "not_bound" };
       // Stamped INSIDE the lock, beside the append it belongs to. Read before it, two requests that
       // queue on the mutex can be stored in an order their own timestamps contradict — and
@@ -1179,8 +1183,15 @@ export function createApi(opts: {
     // ?sid picks one of possibly-several same-pane links; absent → paneId resolution + churn-heal.
     const sid = c.req.query("sid") ?? null;
     if (sid !== null && !UUID_RE.test(sid)) return c.json({ error: { code: "validation", message: "bad sid" } }, 400);
-    const key = `${env.id}:${paneId}`;
-    const liveRow = opts.poller.getSnapshot().sessions.find((s) => `${s.env}:${s.paneId}` === key);
+    const deferred = c.req.query("deferred") === "1";
+    // The snapshot lags a reused pane; only a self-close (the caller is that pane) may trust it.
+    let rows: readonly SessionRow[];
+    try {
+      rows = deferred ? opts.poller.getSnapshot().sessions : await listFresh(env);
+    } catch (err) {
+      return c.json({ error: { code: "listing_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
+    }
+    const liveRow = rows.find((s) => s.env === env.id && s.paneId === paneId);
     const idx = resolveLinkIndex(task.sessions, { env: env.id, paneId, sessionId: sid, liveSessionId: liveRow?.sessionId ?? null });
     const link = idx === -1 ? undefined : task.sessions[idx];
     if (link === undefined) return c.json({ error: { code: "not_found", message: "session not linked" } }, 404);
@@ -1211,7 +1222,7 @@ export function createApi(opts: {
     // caller's own pane also kills the MCP process making this request. With ?deferred=1 the route
     // runs EVERY guard above, responds, and only then closes the pane on a short unref'd timer.
     // Post-response failures are logged only; the zombie reaper collects any straggler tab.
-    if (c.req.query("deferred") === "1") {
+    if (deferred) {
       // Stamped BEFORE the response here, because the deferred kill happens after it and the caller
       // may be closing itself — there is no later moment this route still runs to record the suspend.
       await stampClosed();
@@ -1286,8 +1297,7 @@ export function createApi(opts: {
     // diverge from the session's real dir (e.g. an adopted session whose pane shell sat at $HOME),
     // and resuming from the wrong dir both lands Claude there AND fails to find the transcript.
     const resumeCwd = (await sessionCwd(env, sessionId).catch(() => null)) ?? link.cwdSnapshot;
-    // Tab label and Remote Control name only: no `--name` on resume, so Claude restores its own, and spawn.ts's tab-name rejoin is skipped on this path. Nothing to disambiguate
-    // against, hence the bare `-1` rather than composeSessionName's collision search.
+    // Tab label and Remote Control name only: resume sends no `--name`, so Claude restores its own.
     //
     // Deriving it here is what lets spawn.ts's `<taskSlug>-a` go: that was a second name source the
     // route's fallback chain could not reach, so a card titled without Latin characters resumed as

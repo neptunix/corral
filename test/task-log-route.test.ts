@@ -224,6 +224,31 @@ describe("POST /api/boards/:bid/tasks/:tid/log", () => {
     expect(res).toEqual({ ok: true, atMs: expect.any(Number), logCount: 1 });
   });
 
+  it("stores an operator entry with source operator", async () => {
+    const { app, storage } = makeApi([]);
+
+    const res = await app.request("/api/boards/b/tasks/t_abcdefg/log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "note", text: "decided X", source: "operator" }),
+    });
+
+    expect(res.status).toBe(201);
+    expect(storedLog(storage)[0]?.source).toBe("operator");
+  });
+
+  it("refuses a corral source, and a source mixed with a pane", async () => {
+    const { app, storage } = makeApi([row()]);
+    const post = async (body: Record<string, unknown>): Promise<number> => (await app.request("/api/boards/b/tasks/t_abcdefg/log", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "note", text: "x", ...body }),
+    })).status;
+
+    expect(await post({ source: "corral" })).toBe(400);
+    expect(await post({ source: "operator", env: "work-local", paneId: "w1:p1" })).toBe(400);
+    expect(await post({ source: "operator", paneId: "w1:p1" })).toBe(400);
+    expect(storedLog(storage)).toHaveLength(0);
+  });
+
   it("loses nothing when two sessions append at once", async () => {
     const { app, storage } = makeApi([row()]);
 
