@@ -1,10 +1,11 @@
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import os from "node:os";
 import path from "node:path";
 
 import {
   BOARD_DATA_DIR, BRIEF_ROOT, CHEAP_INTERVAL_MS, CORRAL_HOME, DIAGNOSTICS_INTERVAL_MS,
-  DIAGNOSTICS_VERSION_TTL_MS, FLEET_RESTORE_STAGGER_MS, HOST, LIST_TIMEOUT, PORT,
+  DIAGNOSTICS_VERSION_TTL_MS, FLEET_RESTORE_STAGGER_MS, GATEWAY_DIR, GATEWAY_STATE_PATH, HOST, LIST_TIMEOUT, PORT,
   REMOTE_PROBE_ENABLED, UPDATE_CHECK_ENABLED, UPLOAD_ROOT, WS_ALLOWED_ORIGINS, ZOMBIE_REAP_ENABLED,
   ZOMBIE_REAP_GRACE_MS,
 } from "../config.ts";
@@ -19,9 +20,13 @@ import { createDiagnosticsSweep } from "./diagnostics-sweep.ts";
 import { runLocalTool } from "./exec-tool.ts";
 import { createFleetMirror, ensureMirrorGitignore, mirrorPath } from "./fleet-mirror.ts";
 import { createFleetRestore } from "./fleet-restore.ts";
-import { ensureGatewayGitignore } from "./gateway/folder.ts";
+import { ensureGatewayGitignore, writeGatewayFolder } from "./gateway/folder.ts";
+import { createGatewayManager } from "./gateway/manager.ts";
 import { createGit } from "./git.ts";
-import { closePane, defaultExec, listAllPanes, listWorkspaces, listWorkspacesStrict, paneIdentity, readPane, workspaceClose } from "./herdr.ts";
+import {
+  closePane, defaultExec, listAllPanes, listWorkspaces, listWorkspacesStrict, paneIdentity, paneInterrupt,
+  paneProcesses, paneRun, readPane, readVisible, workspaceClose, workspaceCreate,
+} from "./herdr.ts";
 import { assertLoopback } from "./host-guard.ts";
 import { createPoller } from "./poller.ts";
 import { formatReport, resolveReapGrace, runPreflight } from "./preflight.ts";
@@ -67,10 +72,19 @@ void (async () => {
   // recap sweep is live by default (RECAP_ENABLED=true, 60s interval); set RECAP_ENABLED=false to disable
   const attention = createAttentionStore({ dataDir: BOARD_DATA_DIR, read: readPane });
   attention.init(); // load attention.json once at startup (§3.2)
-  const poller = createPoller({ envs: ENVS, attention });
+  const gateway = createGatewayManager({
+    envs: ENVS, statePath: GATEWAY_STATE_PATH, hostname: os.hostname(), port: PORT,
+    now: Date.now,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    writeFolder: (name) => writeGatewayFolder({ dir: GATEWAY_DIR, name, nodePath: process.execPath }),
+    herdr: { paneProcesses, readVisible, workspaceCreate, paneRun, paneInterrupt, closePane },
+  });
+  const poller = createPoller({ envs: ENVS, attention, hidden: gateway.isHidden });
   // Continuous fleet mirror: subscribe before the first poll so no snapshot is missed.
   const mirror = createFleetMirror({ dataDir: BOARD_DATA_DIR });
   mirror.start(poller);
+  await gateway.init(); // before the first poll, so the gateway pane is never shown
+  gateway.start();
   poller.start();
   // Self-diagnostics: every check corral runs about its own install, on one contained tick. After
   // poller.start() because the sweep reads the poller's snapshot for reachability and session state.
@@ -146,6 +160,7 @@ void (async () => {
     // `sweep.refresh`, not `tick`: the operator's re-check must post-date the request, so it waits out
     // the run in flight and then runs once more with the version TTL bypassed.
     refreshDiagnostics: diagnosticsSweep.refresh,
+    gateway,
   });
   app.use("/*", serveStatic({ root: "./web/dist" })); // built frontend (Task 13+); absent in dev — harmless
 
@@ -167,6 +182,7 @@ void (async () => {
   });
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
+      gateway.stop(); // the server itself keeps running and is adopted at the next start
       // Awaited: the teardown is an ssh round trip, and exiting in the same tick would skip it.
       const done = stopRemoteMcp().catch(() => undefined);
       const deadline = new Promise((r) => setTimeout(r, SHUTDOWN_GRACE_MS));

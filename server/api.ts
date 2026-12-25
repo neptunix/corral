@@ -38,6 +38,8 @@ import { cardSignal } from "./card-signal.ts";
 import { syncClaudeThemeBase, syncRemoteClaudeThemeBase, ThemeModeSchema } from "./claude-theme.ts";
 import type { DiagnosticsStore } from "./diagnostics-store.ts";
 import type { FleetRestore } from "./fleet-restore.ts";
+import type { GatewayManager } from "./gateway/manager.ts";
+import { type GatewayConversationIo, mountGatewayRoutes } from "./gateway/routes.ts";
 import { closePane, listSessions, listWorkspaces, paneIdentity, readPane, type ReadFn, UUID_RE } from "./herdr.ts";
 import { isLoopbackHost } from "./host-guard.ts";
 import { displacingName } from "./link-name.ts";
@@ -369,6 +371,8 @@ export function createApi(opts: {
   // has looked", never as "all clear" — and both diagnostics routes answer 503.
   diagnostics?: DiagnosticsStore;
   refreshDiagnostics?: () => Promise<void>;
+  gateway?: GatewayManager; // unwired → the gateway routes answer 503
+  gatewayConversations?: GatewayConversationIo; // injectable so tests run no ps and signal nothing
 }): Hono {
   const read = opts.read ?? readPane;
   const listWs = opts.listWorkspaces ?? listWorkspaces;
@@ -422,6 +426,8 @@ export function createApi(opts: {
   });
 
   app.get("/api/health", (c) => c.json({ ok: true }));
+
+  mountGatewayRoutes(app, { gateway: opts.gateway, conversations: opts.gatewayConversations });
 
   // A remote that cannot be reached is logged and skipped so it never fails the toggle.
   app.post("/api/theme", async (c) => {

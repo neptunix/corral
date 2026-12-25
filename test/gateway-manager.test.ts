@@ -115,7 +115,7 @@ describe("supervision", () => {
   it("adopts a live gateway and types nothing", async () => {
     const { m, world } = await adopted(gateway);
     expect(m.status()).toMatchObject({ phase: "running", paneId: "w1:p1", nextAttemptAt: null, capacity: 8, conversations: [] });
-    expect(m.server()).toEqual({ env: local("local"), pid: 7 });
+    expect(m.server()).toEqual({ env: local("local"), pid: 7, dir: DIR });
     expect(m.isHidden("local", "w1:p1")).toBe(true);
     expect(m.isHidden("other", "w1:p1")).toBe(false);
     expect([world.created, world.typed, world.folders]).toEqual([0, [], ["box"]]);

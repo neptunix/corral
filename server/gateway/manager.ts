@@ -42,15 +42,21 @@ export interface GatewayDeps {
   };
 }
 
+interface Change {
+  readonly enabled?: boolean | undefined;
+  readonly env?: string | undefined;
+  readonly name?: string | undefined;
+}
+
 export interface GatewayManager {
   init(): Promise<void>;
   tick(): Promise<void>;
   start(): void;
   stop(): void;
-  configure(p: { enabled?: boolean; env?: string; name?: string }): Promise<GatewayStatus>;
+  configure(p: Change): Promise<GatewayStatus>;
   status(): GatewayStatus;
-  isHidden(envId: string, paneId: string): boolean;
-  server(): { env: HerdrEnv; pid: number } | null;
+  isHidden: (envId: string, paneId: string) => boolean;
+  server(): { env: HerdrEnv; pid: number; dir: string } | null;
 }
 
 export class GatewayRefusal extends Error {
@@ -250,7 +256,7 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
     };
   }
 
-  async function apply(p: { enabled?: boolean; env?: string; name?: string }): Promise<GatewayStatus> {
+  async function apply(p: Change): Promise<GatewayStatus> {
     const enabled = p.enabled ?? state.enabled;
     const env = p.env ?? state.env;
     const name = p.name ?? state.name;
@@ -293,7 +299,7 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
     isHidden: (envId, paneId) => live.ours && envId === state.env && paneId === state.paneId,
     server: () => {
       const env = localEnv(state.env);
-      return env === undefined || live.serverPid === null ? null : { env, pid: live.serverPid };
+      return env === undefined || live.serverPid === null || dir === null ? null : { env, pid: live.serverPid, dir };
     },
   };
 }
