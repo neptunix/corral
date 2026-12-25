@@ -87,6 +87,10 @@ function accountMarker(selfAccount: string | null, other: string | null): string
   return selfAccount === null || other === selfAccount ? "" : accountColumn(other);
 }
 
+export function accountOf(row: SessionRow | undefined): string | null {
+  return row?.statusline?.account?.email ?? row?.statusline?.account?.org ?? null;
+}
+
 function accountColumn(account: string | null): string {
   return account === null ? "" : `  account: ${truncate(oneLine(account), IDENTITY_FIELD_MAX)}`;
 }
@@ -340,7 +344,7 @@ export function formatFleet(input: {
     // email is missing both read as `org` and go unmarked. That errs toward "try it": an unmarked
     // unreachable row costs one send that answers "not reachable", whereas plumbing the uuid through
     // the whoami schema costs a wider change than the miss is worth.
-    const account = r.statusline?.account?.email ?? r.statusline?.account?.org ?? null;
+    const account = accountOf(r);
     const acctCol = input.operator === true ? accountColumn(account) : accountMarker(selfAccount, account);
     const sidCol = input.operator === true && r.sessionId !== null ? `  sid:${r.sessionId}` : "";
     // A session on another machine answers to its name only over Remote Control. Stated where it
@@ -637,19 +641,21 @@ export function formatOverview(a: {
 }
 
 /** A card's sessions with what the gated session tools take. */
-export function formatCardSessions(links: readonly SessionLink[], sessions: readonly SessionRow[]): string {
+export function formatCardSessions(
+  links: readonly SessionLink[], sessions: readonly SessionRow[], heading = "sessions on this card:",
+): string {
   const index = buildLiveIndex(sessions);
   const rows = links.slice(0, WHOAMI_SESSIONS_MAX).map((link) => {
     const live = resolveLiveRow(link, index);
     const name = live?.claudeName ?? null;
     const claude = name === null || name === link.name ? "" : `  (as claude: ${name})`;
-    const account = accountColumn(live?.statusline?.account?.email ?? live?.statusline?.account?.org ?? null);
+    const account = accountColumn(accountOf(live));
     const sid = link.sessionId === null ? "  sid:unknown" : `  sid:${link.sessionId}`;
     return `  ${link.name}${claude}  ${link.env}:${live?.paneId ?? link.paneId}  ${live?.status ?? "closed"}${sid}${account}`;
   });
   const dropped = links.length - rows.length;
   return emit([
-    "sessions on this card:", ...(rows.length === 0 ? ["  none"] : rows),
+    heading, ...(rows.length === 0 ? ["  none"] : rows),
     ...(dropped > 0 ? [`  … ${String(dropped)} more session(s) not shown`] : []),
     UNTRUSTED_NOTE,
   ]);
@@ -706,6 +712,8 @@ export function formatSpawnReply(a: {
   readonly workspaceLabel: string;
   readonly cwdSnapshot: string;
   readonly idempotent: boolean;
+  /** Operator mode cannot message a session, so it gets its own second line. */
+  readonly operator?: boolean;
 }): string {
   const key = `${a.env}:${a.paneId}`;
   const where = ` in workspace "${truncate(oneLine(a.workspaceLabel), TASK_TITLE_MAX)}" at ${
@@ -714,7 +722,11 @@ export function formatSpawnReply(a: {
   const adopted = a.idempotent;
   return emit([
     `${adopted ? "adopted the existing session" : "spawned"} ${truncate(oneLine(a.name), TASK_TITLE_MAX)} on ${a.boardId}/${a.taskId} ("${truncate(oneLine(a.cardTitle), TASK_TITLE_MAX)}")${where} — target key ${key}.`,
-    adopted
+    a.operator === true
+      ? adopted
+        ? "That session was already running, so it did not receive this brief — corral_session_read shows what it is doing; corral_session_close it and spawn again if it needs the brief."
+        : "It will read the brief on start. corral_session_read shows its screen."
+      : adopted
       // The rejoin returns before the launch command is sent (server/spawn.ts), so the brief file is
       // never read. Saying otherwise would leave the operator believing a handoff was delivered.
       // The name above is the LINK's, and nothing ever named that session it: no launch command ran.

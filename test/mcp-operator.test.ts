@@ -5,6 +5,7 @@ import type { CorralClient } from "../mcp/client.ts";
 import { createOperatorIdentity, isOperator } from "../mcp/identity.ts";
 import { OPERATOR_ORIENTATION } from "../mcp/orientation.ts";
 import { board, card, connect, link, row, SID, SID_B, snapshot, stub } from "./fixtures/operator.ts";
+import { fleetHandler } from "../mcp/tools/fleet.ts";
 
 const TOOLS = [
   "corral_board_read", "corral_fleet", "corral_overview", "corral_session_close", "corral_session_read",
@@ -89,6 +90,18 @@ describe("card writes", () => {
     expect(editTask).toHaveBeenCalledWith({ ...at, patch: { title: "Better" } });
   });
 
+  it.each([
+    { name: "a dead link with no id is not live", pane: "w1:p2", listed: false },
+    { name: "a link not yet given its id is live on its pane", pane: "w1:p1", listed: true },
+  ])("task_close: $name", async ({ pane, listed }) => {
+    const cards = [board([card({ sessions: [link({ paneId: pane, sessionId: null })] })])];
+    const editTask = async () => ({ ...task, status: "done" });
+    const state = async () => snapshot([row({ sessionId: null })]);
+    const { call } = await connect(stub({ editTask, boards: async () => cards, state }));
+    const out = (await call("corral_task_close", { ...at, cardTitle: "Fix the thing", status: "done" })).text;
+    expect(out.includes("still live")).toBe(listed);
+  });
+
   it("closes a card only into a closing column, under its real title, listing live sessions", async () => {
     const editTask = vi.fn<CorralClient["editTask"]>(async () => ({ ...task, status: "done" }));
     const cards = [board([card({ sessions: [link(), link({ paneId: "w1:p2", sessionId: SID_B, name: "gone" })] })])];
@@ -101,7 +114,8 @@ describe("card writes", () => {
 
     const out = (await call("corral_task_close", { ...at, cardTitle: "  fix THE thing ", status: "done" })).text;
     expect(editTask).toHaveBeenCalledWith({ ...at, patch: { status: "done" } });
-    expect(out).toContain("still live");
+    expect(out).toContain("sessions still live on this card:");
+    expect(out).not.toContain("sessions on this card:");
     expect(out).toContain(`sid:${SID}`);
     expect(out).not.toContain(SID_B);
   });
@@ -116,6 +130,14 @@ describe("corral_task_read", () => {
     expect(out).toContain("card: work/t_aaaaaaa");
     expect(out).toMatch(new RegExp(`alpha {2}\\(as claude: real-name\\) {2}local:w1:p1 {2}idle {2}sid:${SID} {2}account: a@example\\.com`));
     expect(out).toMatch(new RegExp(`gone {2}local:w1:p2 {2}closed {2}sid:${SID_B}`));
+  });
+});
+
+describe("corral_fleet in pane mode", () => {
+  it("prints the row without a session id", async () => {
+    const client = stub({ state: async () => snapshot([row({ claudeName: "alpha" }, "a@example.com")]), boards: async () => [] });
+    const out = await fleetHandler({ client, identity: createOperatorIdentity() }, {});
+    expect(out.split("\n")[0]).toBe("local  alpha  w1:p1  idle  —  —  [unassigned]");
   });
 });
 

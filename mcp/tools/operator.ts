@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+import { buildLiveIndex, resolveLiveRow } from "../../server/live-resolve.ts";
 import { closedColumnIds, LOG_ENTRY_TEXT_MAX, LogKindSchema, logTooLong } from "../../shared/board-schema.ts";
 import { CARD_PAGE_LIMIT } from "../card-query.ts";
 import type { CorralClient } from "../client.ts";
@@ -102,8 +103,9 @@ function closeCardHandler(client: CorralClient, args: CardArgs & { readonly card
     const reply = await writeCard(client, card.target, { status: args.status }, null);
     const rows = await client.state().then((s) => s.sessions).catch(() => null);
     if (rows === null) return `${reply}\ncould not check for live sessions — corral_task_read lists them`;
-    const live = card.task.sessions.filter((l) => rows.some((r) => r.env === l.env && r.sessionId === l.sessionId));
-    return live.length === 0 ? reply : `${reply}\nsessions still live on this card:\n${formatCardSessions(live, rows)}`;
+    const index = buildLiveIndex(rows);
+    const live = card.task.sessions.filter((l) => resolveLiveRow(l, index) !== undefined);
+    return live.length === 0 ? reply : `${reply}\n${formatCardSessions(live, rows, "sessions still live on this card:")}`;
   });
 }
 

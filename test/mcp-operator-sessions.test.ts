@@ -37,6 +37,13 @@ describe("corral_spawn", () => {
     expect((await call("corral_spawn", spawnArgs)).text).toContain("Remote Control is off or not confirmed");
   });
 
+  it.each([false, true])("does not advise messaging the session (rejoined: %s)", async (idempotent) => {
+    const spawn = async () => ({ ...spawned, idempotent });
+    const out = (await (await connect(stub({ spawn }))).call("corral_spawn", spawnArgs)).text;
+    expect(out).not.toMatch(/message|send the handoff/);
+    expect(out).toContain("corral_session_read");
+  });
+
   it("refuses a wrong card title before writing", async () => {
     const spawn = vi.fn<CorralClient["spawn"]>(async () => spawned);
     const out = (await (await connect(stub({ spawn }))).call("corral_spawn", { ...spawnArgs, cardTitle: "Other" })).text;
@@ -68,6 +75,15 @@ describe("corral_session_resume and corral_session_close", () => {
 
     await call("corral_session_close", who);
     expect(closeSession).toHaveBeenCalledWith(coords);
+  });
+
+  it("closes the session's current pane when the link's is stale", async () => {
+    const closeSession = vi.fn<CorralClient["closeSession"]>(async () => undefined);
+    const state = async () => snapshot([row({ paneId: "w1:p7" })]);
+    const { call } = await connect(stub({ closeSession, boards: linked(), state }));
+    const out = (await call("corral_session_close", who)).text;
+    expect(closeSession).toHaveBeenCalledWith({ boardId: "work", taskId: "t_aaaaaaa", env: "local", paneId: "w1:p7", sessionId: SID });
+    expect(out).toContain("closed local:w1:p7");
   });
 
   it("names the account of a resumed session once it is listed", async () => {

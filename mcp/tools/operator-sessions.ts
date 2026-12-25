@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { BoardFrame, SessionLink, TaskFrame } from "../../shared/board-schema.ts";
 import type { SessionRow } from "../../shared/schema.ts";
 import { type CorralClient, CorralError } from "../client.ts";
-import { formatPaneText, formatReach, formatRepoRefusal, formatResumeReply, formatSpawnReply } from "../digest.ts";
+import { accountOf, formatPaneText, formatReach, formatRepoRefusal, formatResumeReply, formatSpawnReply } from "../digest.ts";
 import { runTool, toolText } from "./reply.ts";
 import { safeText } from "./task.ts";
 
@@ -40,10 +40,6 @@ async function liveRows(client: CorralClient): Promise<readonly SessionRow[]> {
   } catch {
     return [];
   }
-}
-
-function accountOf(row: SessionRow | undefined): string | null {
-  return row?.statusline?.account?.email ?? row?.statusline?.account?.org ?? null;
 }
 
 interface SpawnArgs {
@@ -82,7 +78,7 @@ function spawnHandler(client: CorralClient, args: SpawnArgs): Promise<string> {
       throw err;
     }
     const row = (await liveRows(client)).find((r) => r.env === result.env && r.paneId === result.paneId);
-    const reply = formatSpawnReply({ ...result, boardId: args.boardId, taskId: args.taskId, cardTitle: hit.task.title });
+    const reply = formatSpawnReply({ ...result, boardId: args.boardId, taskId: args.taskId, cardTitle: hit.task.title, operator: true });
     // A rejoined session was not relaunched, so the flag never reached it.
     return `${reply}\n${formatReach(remoteControl && !result.idempotent, accountOf(row))}`;
   });
@@ -99,6 +95,7 @@ interface SessionArgs {
 interface Linked {
   readonly task: TaskFrame;
   readonly link: SessionLink;
+  readonly live: SessionRow | undefined;
 }
 
 /** The one link both gated session tools act on, or the refusal. */
@@ -119,7 +116,7 @@ async function linkedSession(client: CorralClient, args: SessionArgs): Promise<L
   if (!names.some((n) => sameName(args.sessionName, n))) {
     return `refused, nothing written: sessionName does not match — that session is ${names.map((n) => `"${safeText(n)}"`).join(" / ")}`;
   }
-  return { task: hit.task, link };
+  return { task: hit.task, link, live };
 }
 
 function coordinates(args: SessionArgs, link: SessionLink) {
@@ -142,8 +139,10 @@ function closeHandler(client: CorralClient, args: SessionArgs): Promise<string> 
   return runTool(async () => {
     const found = await linkedSession(client, args);
     if (typeof found === "string") return found;
-    await client.closeSession(coordinates(args, found.link));
-    return `closed ${found.link.env}:${found.link.paneId} ("${safeText(found.link.name)}"). The card keeps the link, so it can be resumed with corral_session_resume.`;
+    // A herdr restart moves a session to a new pane; the link keeps the old one.
+    const paneId = found.live?.paneId ?? found.link.paneId;
+    await client.closeSession({ ...coordinates(args, found.link), paneId });
+    return `closed ${found.link.env}:${paneId} ("${safeText(found.link.name)}"). The card keeps the link, so it can be resumed with corral_session_resume.`;
   });
 }
 
