@@ -435,6 +435,23 @@ describe("createPoller — attention detection", () => {
   });
 });
 
+describe("createPoller hidden panes", () => {
+  it("drops a hidden pane from the snapshot and attention, keeping the env's other panes", async () => {
+    const events: string[] = [];
+    const store: AttentionStore = { init: noop, pruneEnv: noop, getMap: () => NOOP_MAP, clearFinished: () => false, apply: (_e, ev) => { events.push(...ev.map((x) => x.key)); } };
+    let call = 0;
+    const list: ListFn = () => {
+      const status = call++ === 0 ? "working" : "blocked";
+      return Promise.resolve([mkRow(status), { ...mkRow(status), paneId: "q" }]);
+    };
+    const poller = createPoller({ envs: [E], list, attention: store, hidden: (envId, paneId) => envId === "e1" && paneId === "p" });
+    await poller.pollOnce();
+    await poller.pollOnce();
+    expect(poller.getSnapshot().sessions.map((s) => s.paneId)).toEqual(["q"]);
+    expect(events).toEqual(["e1:q"]);
+  });
+});
+
 describe("createPoller initial sweep kick", () => {
   const SID = "11111111-2222-3333-4444-555555555555";
   const liveRow: SessionRow = {

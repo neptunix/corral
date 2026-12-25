@@ -308,6 +308,45 @@ export async function paneRun(env: HerdrEnv, paneId: string, text: string, exec?
     exec === undefined ? { timeout: LIST_TIMEOUT } : { timeout: LIST_TIMEOUT, exec });
 }
 
+const ProcessInfoSchema = z.object({
+  result: z.object({
+    process_info: z.object({
+      shell_pid: z.number(),
+      foreground_processes: z.array(z.object({ pid: z.number(), argv: z.array(z.string()).default([]), cwd: z.string() })),
+    }),
+  }),
+});
+
+export interface PaneProcesses {
+  readonly shellPid: number;
+  readonly processes: readonly { readonly pid: number; readonly argv: readonly string[]; readonly cwd: string }[];
+}
+
+/** Null only when herdr says the pane does not exist; any other failure throws. */
+export async function paneProcesses(env: HerdrEnv, paneId: string, exec?: ExecFn): Promise<PaneProcesses | null> {
+  let out: string;
+  try {
+    out = await runHerdr(env, ["pane", "process-info", "--pane", paneId],
+      exec === undefined ? { timeout: LIST_TIMEOUT } : { timeout: LIST_TIMEOUT, exec });
+  } catch (err) {
+    // herdr writes the error code to stderr, which the exec error message carries.
+    if (err instanceof Error && err.message.includes("pane_not_found")) return null;
+    throw err;
+  }
+  const info = ProcessInfoSchema.parse(JSON.parse(out.trim())).result.process_info;
+  return { shellPid: info.shell_pid, processes: info.foreground_processes };
+}
+
+export async function paneInterrupt(env: HerdrEnv, paneId: string, exec?: ExecFn): Promise<void> {
+  await runHerdr(env, ["pane", "send-keys", paneId, "ctrl+c"],
+    exec === undefined ? { timeout: LIST_TIMEOUT } : { timeout: LIST_TIMEOUT, exec });
+}
+
+export async function readVisible(env: HerdrEnv, paneId: string, exec?: ExecFn): Promise<string> {
+  return runHerdr(env, ["pane", "read", paneId, "--source", "visible"],
+    exec === undefined ? { timeout: READ_TIMEOUT } : { timeout: READ_TIMEOUT, exec });
+}
+
 // Environments whose most recent sizing attempt failed, mapped to when. A failure must not cost one
 // warning per spawn, but isn't proof the subcommand is missing: a local timeout, a dropped ssh link,
 // or a `protocol_mismatch` during a herdr upgrade land in the same catch — only decay lets those
