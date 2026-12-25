@@ -62,6 +62,8 @@ function stub(over: Partial<CorralClient>): CorralClient {
     spawn: async () => ({ env: "work-local", paneId: "w1:p2", name: "n", workspaceLabel: "repo", cwdSnapshot: "/repo", idempotent: false }),
     closeSession: async () => undefined,
     spawnTargets: async () => ["corral", "demo-api"],
+    readPane: async () => { throw new Error("unused"); },
+    resumeSession: async () => { throw new Error("unused"); },
     ...over,
   };
 }

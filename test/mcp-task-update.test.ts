@@ -69,6 +69,8 @@ function setup(over: Partial<CorralClient> = {}): { readonly run: (args: Paramet
     spawn: async () => { throw new Error("unused"); },
     closeSession: async () => undefined,
     spawnTargets: async () => [],
+    readPane: async () => { throw new Error("unused"); },
+    resumeSession: async () => { throw new Error("unused"); },
     ...over,
   };
   const identity = createIdentity(client, { paneId: "w1:p1", socket: null, cwd: "/repo" });

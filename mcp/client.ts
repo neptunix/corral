@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BoardFrameSchema, BoardSchema, TaskFrameSchema } from "../shared/board-schema.ts";
-import { AttentionMapSchema, SnapshotSchema } from "../shared/schema.ts";
+import { AttentionMapSchema, PaneReadSchema, SnapshotSchema } from "../shared/schema.ts";
 import { WhoamiResponseSchema } from "../shared/whoami-schema.ts";
 
 export type FetchFn = typeof fetch;
@@ -111,23 +111,27 @@ export interface CorralClient {
   /** One board, for the card read that needs a task's log. The full-list call would carry every other
    *  board's logs into this process for nothing. */
   board(boardId: string): Promise<z.infer<typeof BoardSchema>>;
-  appendLog(a: { boardId: string; taskId: string; env: string; paneId: string; text: string }): Promise<z.infer<typeof AppendLogResultSchema>>;
+  appendLog(a: { boardId: string; taskId: string; text: string } & (
+    { env: string; paneId: string } | { source: "operator" }
+  )): Promise<z.infer<typeof AppendLogResultSchema>>;
   /** Create a card on a board. The card's provenance (creator, follow-up-of) is written by the route
    *  as the first log entry, from these coordinates — never trusted from a body field. Returns the
    *  new card log-free, like every task-returning route. */
   createTask(a: {
-    boardId: string; title: string; env: string; paneId: string;
+    boardId: string; title: string; env?: string | undefined; paneId?: string | undefined;
     description?: string | undefined; priority?: "p0" | "p1" | "p2" | "p3" | null | undefined;
     sourceBoardId?: string | undefined; sourceTaskId?: string | undefined;
   }): Promise<z.infer<typeof TaskFrameSchema>>;
   /** Compare-and-swap on `baseRev`; a server without the route 404s before writing. */
   editTask(a: { boardId: string; taskId: string; patch: TaskPatch }): Promise<z.infer<typeof EditedTaskSchema>>;
   attach(a: { boardId: string; taskId: string; env: string; paneId: string; name: string }): Promise<void>;
-  spawn(a: { boardId: string; taskId: string; env: string; brief: string; name?: string | undefined; model?: string | undefined; remoteControl?: boolean | undefined; targetWorkspaceId?: string | undefined; repo?: string | undefined; spawnedBy?: { sessionId: string | null; env: string; paneId: string } | undefined }): Promise<z.infer<typeof SpawnResultSchema>>;
+  spawn(a: { boardId: string; taskId: string; env: string; brief: string; name?: string | undefined; model?: string | undefined; remoteControl?: boolean | undefined; targetWorkspaceId?: string | undefined; repo?: string | undefined; spawnedBy?: "operator" | { sessionId: string | null; env: string; paneId: string } | undefined }): Promise<z.infer<typeof SpawnResultSchema>>;
   closeSession(a: { boardId: string; taskId: string; env: string; paneId: string; sessionId: string | null; deferred?: boolean | undefined }): Promise<void>;
   /** The configured repository NAMES of one environment, from the route the browser's "Into" picker
    *  already uses. Read only when a spawn is being refused, so the happy path pays nothing. */
   spawnTargets(env: string): Promise<string[]>;
+  readPane(env: string, paneId: string, lines: number): Promise<z.infer<typeof PaneReadSchema>>;
+  resumeSession(a: { boardId: string; taskId: string; env: string; paneId: string; sessionId: string; remoteControl?: boolean | undefined }): Promise<z.infer<typeof ResumeResultSchema>>;
 }
 
 // The attach route's every non-error path ends in `c.json({ ok: true })` — it never returns a task.
@@ -142,6 +146,14 @@ const SpawnResultSchema = z.object({
   workspaceLabel: z.string(),
   cwdSnapshot: z.string(),
   idempotent: z.boolean(),
+});
+// The rebuilt link, of which the reply needs only these.
+const ResumeResultSchema = z.object({
+  env: z.string(),
+  paneId: z.string(),
+  name: z.string(),
+  workspaceLabel: z.string(),
+  cwdSnapshot: z.string(),
 });
 // What the append route answers with. `logCount` is what the reply reports back, so a session sees
 // its entry landed on a card that already holds N.
@@ -177,7 +189,7 @@ export function createClient(baseUrl: string, fetchFn: FetchFn = fetch): CorralC
         fetchFn,
         `${base}/api/boards/${seg(a.boardId)}/tasks/${seg(a.taskId)}/log`,
         // `at` is deliberately absent: the server stamps it.
-        post({ kind: "note", text: a.text, env: a.env, paneId: a.paneId }),
+        post({ kind: "note", text: a.text, ..."source" in a ? { source: a.source } : { env: a.env, paneId: a.paneId } }),
         AppendLogResultSchema,
       ),
     createTask: (a) =>
@@ -186,8 +198,8 @@ export function createClient(baseUrl: string, fetchFn: FetchFn = fetch): CorralC
         `${base}/api/boards/${seg(a.boardId)}/tasks`,
         post({
           title: a.title,
-          env: a.env,
-          paneId: a.paneId,
+          ...(a.env === undefined ? {} : { env: a.env }),
+          ...(a.paneId === undefined ? {} : { paneId: a.paneId }),
           ...(a.description === undefined ? {} : { description: a.description }),
           ...(a.priority === undefined ? {} : { priority: a.priority }),
           ...(a.sourceBoardId === undefined ? {} : { sourceBoardId: a.sourceBoardId }),
@@ -232,6 +244,15 @@ export function createClient(baseUrl: string, fetchFn: FetchFn = fetch): CorralC
       const body = await request(fetchFn, `${base}/api/envs/${seg(env)}/spawn-targets`, undefined, SpawnTargetsSchema);
       return body.repos.map((r) => r.name);
     },
+    readPane: (env, paneId, lines) =>
+      request(fetchFn, `${base}/api/sessions/${seg(env)}/${seg(paneId)}/read?lines=${String(lines)}`, undefined, PaneReadSchema),
+    resumeSession: (a) =>
+      request(
+        fetchFn,
+        `${base}/api/boards/${seg(a.boardId)}/tasks/${seg(a.taskId)}/sessions/${seg(a.env)}/${seg(a.paneId)}/resume?sid=${seg(a.sessionId)}`,
+        post(a.remoteControl === undefined ? {} : { remoteControl: a.remoteControl }),
+        ResumeResultSchema,
+      ),
     closeSession: async (a) => {
       const params = new URLSearchParams();
       if (a.sessionId !== null) params.set("sid", a.sessionId);

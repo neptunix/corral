@@ -139,7 +139,7 @@ export interface ReadArgs {
  * rather than silently falling back to the newest page, which would look like a normal read and hide
  * the mistake instead of surfacing it.
  */
-function logView(log: readonly LogEntry[], kind: readonly LogKind[] | undefined, before: string | undefined): LogView | { readonly refusal: string } {
+export function logView(log: readonly LogEntry[], kind: readonly LogKind[] | undefined, before: string | undefined): LogView | { readonly refusal: string } {
   const kinds = kind === undefined || kind.length === 0 ? null : [...kind];
   // `log` is append order (oldest first), so everything strictly older than the cursor is the prefix
   // before its index in the FULL log — resolved before any kind filter, so an id from a read that
@@ -203,6 +203,15 @@ export interface LogArgs {
 // Past this a stored entry reads as a paragraph on the board; the reply nudges the writer, once.
 const LOG_ENTRY_LONG = LOG_ENTRY_TEXT_MAX / 2;
 
+export function loggedReply(card: { boardId: string; taskId: string; title: string }, length: number, logCount: number): string {
+  // Said at the one moment it can still change the next entry: a long entry is already stored,
+  // but the writer is mid-task and will write again.
+  const nudge = length > LOG_ENTRY_LONG
+    ? ` This one ran long (${String(length)} characters): next time lead with the decision in one line and keep the why to two sentences.`
+    : "";
+  return `logged to ${card.boardId}/${card.taskId} ("${safeText(card.title)}") — the card now holds ${String(logCount)} ${logCount === 1 ? "entry" : "entries"}. The oldest are evicted once the log is full.${nudge}`;
+}
+
 export function logHandler(deps: TaskDeps, args: LogArgs): Promise<string> {
   return runTool(async () => {
     const target = await resolveTarget(deps, args.boardId, args.taskId);
@@ -222,12 +231,7 @@ export function logHandler(deps: TaskDeps, args: LogArgs): Promise<string> {
     const taskId = target.kind === "card" ? target.taskId : me.task.taskId;
     const title = target.kind === "card" ? target.title : me.task.title;
     const res = await deps.client.appendLog({ boardId, taskId, env: me.session.env, paneId: me.session.paneId, text });
-    // Said at the one moment it can still change the next entry: a long entry is already stored,
-    // but the writer is mid-task and will write again.
-    const nudge = text.length > LOG_ENTRY_LONG
-      ? ` This one ran long (${String(text.length)} characters): next time lead with the decision in one line and keep the why to two sentences.`
-      : "";
-    return `logged to ${boardId}/${taskId} ("${safeText(title)}") — the card now holds ${String(res.logCount)} ${res.logCount === 1 ? "entry" : "entries"}. The oldest are evicted once the log is full.${nudge}`;
+    return loggedReply({ boardId, taskId, title }, text.length, res.logCount);
   });
 }
 

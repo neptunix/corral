@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { DESCRIPTION_REV_RE } from "../../shared/description-rev.ts";
-import { CorralError, type TaskPatch } from "../client.ts";
+import { type CorralClient, CorralError, type TaskPatch } from "../client.ts";
 import { formatStatusRefusal } from "../digest.ts";
 import { runTool, toolText } from "./reply.ts";
 import { PRIORITIES, resolveTarget, safeText, TASK_TOOL_DESCRIPTIONS, type TaskDeps } from "./task.ts";
@@ -30,6 +30,47 @@ function descriptionRefusal(args: UpdateArgs): string | null {
   return DESCRIPTION_REV_RE.test(args.baseRev.trim()) ? null : BASE_REV_REFUSAL;
 }
 
+export interface WriteTarget {
+  readonly boardId: string;
+  readonly taskId: string;
+  readonly title: string;
+  readonly columns: readonly { readonly id: string; readonly closed: boolean }[];
+}
+
+/** The part of an update that needs no identity. `refuseClosing` null allows a closing column. */
+export async function writeCard(
+  client: CorralClient, target: WriteTarget, args: UpdateArgs, refuseClosing: ((column: string) => string) | null,
+): Promise<string> {
+  const refusal = descriptionRefusal(args);
+  if (refusal !== null) return refusal;
+  if (args.status !== undefined) {
+    const column = target.columns.find((c) => c.id === args.status);
+    // Compared raw (a real validation against the real column ids), firewalled for the reply by digest.ts.
+    if (column === undefined) return formatStatusRefusal(args.status, target.columns.map((c) => c.id));
+    if (column.closed && refuseClosing !== null) return refuseClosing(column.id);
+  }
+
+  const patch: TaskPatch = {
+    ...(args.title === undefined ? {} : { title: args.title }),
+    ...(args.description === undefined ? {} : { description: args.description }),
+    ...(args.baseRev === undefined ? {} : { baseRev: args.baseRev.trim() }),
+    ...(args.status === undefined ? {} : { status: args.status }),
+    ...(args.priority === undefined ? {} : { priority: args.priority }),
+  };
+  if (Object.keys(patch).length === 0) return "nothing to update — pass at least one of title, description, status, priority";
+  let task: Awaited<ReturnType<CorralClient["editTask"]>>;
+  try {
+    task = await client.editTask({ boardId: target.boardId, taskId: target.taskId, patch });
+  } catch (err) {
+    if (err instanceof CorralError && err.code === "description_conflict") {
+      return `not written: the card or its description changed since your read. Call corral_task_read on ${target.boardId}/${target.taskId} again, merge your change into what it returns, and retry with its new rev.`;
+    }
+    throw err;
+  }
+  const rev = args.description === undefined ? "" : ` — description rev: ${task.descriptionRev}`;
+  return `updated ${target.boardId}/${target.taskId} ("${safeText(task.title)}"): status=${safeText(task.status)} priority=${task.priority ?? "none"}${rev}`;
+}
+
 export function updateHandler(deps: TaskDeps, args: UpdateArgs): Promise<string> {
   return runTool(async () => {
     const own = await deps.identity.requireCard();
@@ -39,37 +80,9 @@ export function updateHandler(deps: TaskDeps, args: UpdateArgs): Promise<string>
       ? resolved
       : { boardId: own.boardId, taskId: own.taskId, title: own.title, columns: own.columns };
     const crossCard = target.boardId !== own.boardId || target.taskId !== own.taskId;
-
-    const refusal = descriptionRefusal(args);
-    if (refusal !== null) return refusal;
-    if (args.status !== undefined) {
-      const column = target.columns.find((c) => c.id === args.status);
-      // Compared raw (a real validation against the real column ids), firewalled for the reply by digest.ts.
-      if (column === undefined) return formatStatusRefusal(args.status, target.columns.map((c) => c.id));
-      if (crossCard && column.closed) {
-        return `refusing to move ${target.boardId}/${target.taskId} ("${safeText(target.title)}") into closing column ${safeText(column.id)}: closing another card is the operator's move, not a session's`;
-      }
-    }
-
-    const patch: TaskPatch = {
-      ...(args.title === undefined ? {} : { title: args.title }),
-      ...(args.description === undefined ? {} : { description: args.description }),
-      ...(args.baseRev === undefined ? {} : { baseRev: args.baseRev.trim() }),
-      ...(args.status === undefined ? {} : { status: args.status }),
-      ...(args.priority === undefined ? {} : { priority: args.priority }),
-    };
-    if (Object.keys(patch).length === 0) return "nothing to update — pass at least one of title, description, status, priority";
-    let task: Awaited<ReturnType<TaskDeps["client"]["editTask"]>>;
-    try {
-      task = await deps.client.editTask({ boardId: target.boardId, taskId: target.taskId, patch });
-    } catch (err) {
-      if (err instanceof CorralError && err.code === "description_conflict") {
-        return `not written: the card or its description changed since your read. Call corral_task_read on ${target.boardId}/${target.taskId} again, merge your change into what it returns, and retry with its new rev.`;
-      }
-      throw err;
-    }
-    const rev = args.description === undefined ? "" : ` — description rev: ${task.descriptionRev}`;
-    return `updated ${target.boardId}/${target.taskId} ("${safeText(task.title)}"): status=${safeText(task.status)} priority=${task.priority ?? "none"}${rev}`;
+    return writeCard(deps.client, target, args, crossCard
+      ? (column) => `refusing to move ${target.boardId}/${target.taskId} ("${safeText(target.title)}") into closing column ${safeText(column)}: closing another card is the operator's move, not a session's`
+      : null);
   });
 }
 
