@@ -3,7 +3,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { quote } from "shell-quote";
 
-import { OPERATOR_ALLOW, OPERATOR_ASK } from "../../shared/gateway-schema.ts";
+import { GATEWAY_CAPACITY, OPERATOR_ALLOW, OPERATOR_ASK } from "../../shared/gateway-schema.ts";
 import { writeAtomic } from "../atomic-store.ts";
 
 const HOOK_SOURCE = path.join(import.meta.dirname, "../../scripts/gateway-title-hook.mjs");
@@ -41,7 +41,7 @@ export async function writeGatewayFolder(a: { dir: string; name: string; nodePat
 export function launchLine(a: { spawnCommand: string; port: number }): string {
   // Without the unset, the conversations would pass for the herdr pane the server runs in.
   return "clear; unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SESSION; "
-    + `CORRAL_OPERATOR=1 CORRAL_URL=http://127.0.0.1:${String(a.port)} ${a.spawnCommand} remote-control --spawn same-dir --capacity 8`;
+    + `CORRAL_OPERATOR=1 CORRAL_URL=http://127.0.0.1:${String(a.port)} ${a.spawnCommand} remote-control --spawn same-dir --capacity ${String(GATEWAY_CAPACITY)}`;
 }
 
 /** Call BEFORE git.start(): the board store auto-commits `add -A`. */
