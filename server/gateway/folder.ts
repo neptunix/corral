@@ -40,7 +40,7 @@ export async function writeGatewayFolder(a: { dir: string; name: string; nodePat
 
 export function launchLine(a: { spawnCommand: string; port: number }): string {
   // Without the unset, the conversations would pass for the herdr pane the server runs in.
-  return "unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SESSION; "
+  return "clear; unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SESSION; "
     + `CORRAL_OPERATOR=1 CORRAL_URL=http://127.0.0.1:${String(a.port)} ${a.spawnCommand} remote-control --spawn same-dir --capacity 8`;
 }
 

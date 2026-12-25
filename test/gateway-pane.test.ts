@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { classifyPane } from "../server/gateway/pane.ts";
+import { classifyPane, readScreen } from "../server/gateway/pane.ts";
 import { paneProcesses, type PaneProcesses } from "../server/herdr.ts";
 
 const DIR = "/repo/gateway";
@@ -48,5 +48,21 @@ describe("classifyPane", () => {
 
   it("is unknown without processes", () => {
     expect(classifyPane({ shellPid: 1, processes: [] }, DIR)).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("readScreen", () => {
+  const screen = (name: string): string => readFileSync(path.join(import.meta.dirname, "fixtures/gateway", name), "utf8");
+
+  it.each([
+    ["screen-trust.txt", "trust"],
+    ["screen-running.txt", "running"],
+    ["screen-running-first.txt", "running"],
+  ])("reads %s as %s", (name, expected) => {
+    expect(readScreen(screen(name))).toBe(expected);
+  });
+
+  it.each(["", "user@host gateway % ls\nCapacity: planning\n"])("reads %j as other", (text) => {
+    expect(readScreen(text)).toBe("other");
   });
 });

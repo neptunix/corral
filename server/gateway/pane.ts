@@ -17,3 +17,14 @@ export function classifyPane(p: PaneProcesses | null, dir: string): PaneOwner {
   if (rest.length === 0 && only?.pid === p.shellPid && only.cwd === dir) return { kind: "shell" };
   return { kind: "foreign" };
 }
+
+export type ServerScreen = "running" | "trust" | "other";
+
+const CONNECTED = /Connected · .*\n\s*Capacity: \d+\/\d+/;
+// The answered question stays on screen after a first start; only the open one has the key hint.
+const TRUST_QUESTION = /Trust this folder\?[\s\S]*enter to confirm/i;
+
+export function readScreen(text: string): ServerScreen {
+  if (TRUST_QUESTION.test(text)) return "trust";
+  return CONNECTED.test(text) ? "running" : "other";
+}

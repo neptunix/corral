@@ -31,7 +31,7 @@ function hookTitle(settings: string): string {
 describe("launchLine", () => {
   it("drops the herdr variables and starts an operator-mode server", () => {
     expect(launchLine({ spawnCommand: "claude", port: 8787 })).toBe(
-      "unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SESSION; "
+      "clear; unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SESSION; "
       + "CORRAL_OPERATOR=1 CORRAL_URL=http://127.0.0.1:8787 claude remote-control --spawn same-dir --capacity 8",
     );
   });
