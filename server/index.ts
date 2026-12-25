@@ -27,6 +27,7 @@ import { formatReport, resolveReapGrace, runPreflight } from "./preflight.ts";
 import { startReconciler } from "./reconcile.ts";
 import { startRemoteMcp } from "./remote-mcp/index.ts";
 import { createTunnelStatus } from "./remote-mcp/status.ts";
+import { createResumeGuard } from "./resume-guard.ts";
 import { readSelfVersion } from "./self-version.ts";
 import { spawnSession, type SpawnOpts, type SpawnResult } from "./spawn.ts";
 import { createStorage } from "./storage.ts";
@@ -121,7 +122,10 @@ void (async () => {
       ...(viewport === null ? {} : { paneSize: viewport }),
     });
   };
+  // One guard for both resume paths.
+  const resumeGuard = createResumeGuard();
   const fleetRestore = createFleetRestore({
+    resumeGuard,
     envs: ENVS,
     mirrorFilePath: mirrorPath(BOARD_DATA_DIR),
     spawn,
@@ -135,6 +139,7 @@ void (async () => {
     allowedOrigins: WS_ALLOWED_ORIGINS,
     spawn,
     fleetRestore,
+    resumeGuard,
     diagnostics,
     // `sweep.refresh`, not `tick`: the operator's re-check must post-date the request, so it waits out
     // the run in flight and then runs once more with the version TTL bypassed.

@@ -38,12 +38,13 @@ import { cardSignal } from "./card-signal.ts";
 import { syncClaudeThemeBase, syncRemoteClaudeThemeBase, ThemeModeSchema } from "./claude-theme.ts";
 import type { DiagnosticsStore } from "./diagnostics-store.ts";
 import type { FleetRestore } from "./fleet-restore.ts";
-import { closePane, listWorkspaces, paneIdentity, readPane, type ReadFn, UUID_RE } from "./herdr.ts";
+import { closePane, listSessions, listWorkspaces, paneIdentity, readPane, type ReadFn, UUID_RE } from "./herdr.ts";
 import { isLoopbackHost } from "./host-guard.ts";
 import { displacingName } from "./link-name.ts";
 import { buildLiveIndex, resolveLiveRow } from "./live-resolve.ts";
 import type { Poller } from "./poller.ts";
 import { writeRemoteFile } from "./remote-write.ts";
+import { createResumeGuard, type ResumeGuard } from "./resume-guard.ts";
 import { isSessionBound, linkBindsSession, resolveLinkIndex } from "./session-binding.ts";
 import { composeSessionName, fallbackNamePrefix, NAME_MAX, sanitizeSlug, slugify, SpawnRefused } from "./spawn.ts";
 import type { SpawnOpts, SpawnResult } from "./spawn.ts";
@@ -327,6 +328,15 @@ const FromSessionBodySchema = z.object({
   cwdSnapshot: z.string().default(""),
 });
 
+const ResumeBodySchema = z.object({ remoteControl: z.boolean().optional() });
+
+// An empty body reads as {}; invalid JSON as undefined, which every body schema rejects.
+async function optionalJson(c: Context): Promise<unknown> {
+  const text = await c.req.text();
+  if (text === "") return {};
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
 export function createApi(opts: {
   poller: Poller;
   envs: readonly HerdrEnv[];
@@ -349,6 +359,8 @@ export function createApi(opts: {
   briefRoot?: string; // spawn-brief root (injectable so tests write to a scratch dir)
   briefCleanupDelayMs?: number; // injectable so the post-spawn brief unlink is testable without a real wait
   fleetRestore?: FleetRestore;
+  resumeGuard?: ResumeGuard;
+  listFresh?: (env: HerdrEnv) => Promise<SessionRow[]>; // uncached listing: the snapshot lags a resume
   // Self-diagnostics. OPTIONAL, like every option above: a harness (or a build with the sweep off) that
   // wires neither still serves frames, with an EMPTY snapshot — `answered: []`, which reads as "nothing
   // has looked", never as "all clear" — and both diagnostics routes answer 503.
@@ -360,6 +372,8 @@ export function createApi(opts: {
   const lastActivity = opts.lastActivity ?? readLastActivity;
   const sessionCwd = opts.sessionCwd ?? readSessionCwd;
   const closePaneFn = opts.closePaneFn ?? closePane;
+  const resumeGuard = opts.resumeGuard ?? createResumeGuard();
+  const listFresh = opts.listFresh ?? listSessions;
   const paneLookup = opts.paneIdentityFn ?? paneIdentity;
   const closeDeferMs = opts.closeDeferMs ?? CLOSE_DEFER_MS;
   const spawnTimeoutMs = opts.spawnTimeoutMs ?? SPAWN_TIMEOUT_MS;
@@ -1192,6 +1206,7 @@ export function createApi(opts: {
       tasks[tIdx] = stampSystem(t, "session_closed", `closed ${sessionRef(link)}`);
       return { board: { ...existing, tasks }, result: undefined };
     });
+    const releaseResume = (): void => { if (linkSid !== null) resumeGuard.release(env.id, linkSid); };
     // §5.4 (MCP design): a SELF-close must deliver its response before the pane dies — killing the
     // caller's own pane also kills the MCP process making this request. With ?deferred=1 the route
     // runs EVERY guard above, responds, and only then closes the pane on a short unref'd timer.
@@ -1201,7 +1216,7 @@ export function createApi(opts: {
       // may be closing itself — there is no later moment this route still runs to record the suspend.
       await stampClosed();
       setTimeout(() => {
-        closePaneFn(env, paneId).catch((err: unknown) => {
+        closePaneFn(env, paneId).then(releaseResume).catch((err: unknown) => {
           console.warn(`[close] deferred close of ${env.id}:${paneId} failed: ${err instanceof Error ? err.message : String(err)}`);
         });
       }, closeDeferMs).unref();
@@ -1214,6 +1229,7 @@ export function createApi(opts: {
       // append-only log claiming a session was suspended that is still live.
       return c.json({ error: { code: "close_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
     }
+    releaseResume();
     await stampClosed();
     return c.json({ ok: true });
   });
@@ -1248,13 +1264,29 @@ export function createApi(opts: {
     if (!UUID_RE.test(link.sessionId)) {
       return c.json({ error: { code: "validation", message: "bad sessionId" } }, 400);
     }
+    const body = ResumeBodySchema.safeParse(await optionalJson(c));
+    if (!body.success) return c.json({ error: { code: "validation", message: body.error.message } }, 400);
+    const sessionId = link.sessionId;
+    if (!resumeGuard.claim(env.id, sessionId)) {
+      return c.json({ error: { code: "resume_in_progress", message: "this session is already being resumed" } }, 409);
+    }
+    let rows: SessionRow[];
+    try {
+      rows = await listFresh(env);
+    } catch (err) {
+      resumeGuard.release(env.id, sessionId);
+      return c.json({ error: { code: "listing_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
+    }
+    if (rows.some((r) => r.sessionId === sessionId)) {
+      resumeGuard.release(env.id, sessionId);
+      return c.json({ error: { code: "already_live", message: "session is already running" } }, 409);
+    }
     // `claude --resume` is cwd-scoped: launch where the session actually ran, read from its own
     // transcript. cwdSnapshot (the herdr pane cwd captured at bind time) is only a fallback — it can
     // diverge from the session's real dir (e.g. an adopted session whose pane shell sat at $HOME),
     // and resuming from the wrong dir both lands Claude there AND fails to find the transcript.
-    const resumeCwd = (await sessionCwd(env, link.sessionId)) ?? link.cwdSnapshot;
-    // ONLY a herdr tab label: resume launches `claude --resume <id>` with no flags, so Claude restores
-    // its own name, and spawn.ts's tab-name rejoin is skipped on this path. Nothing to disambiguate
+    const resumeCwd = (await sessionCwd(env, sessionId).catch(() => null)) ?? link.cwdSnapshot;
+    // Tab label and Remote Control name only: no `--name` on resume, so Claude restores its own, and spawn.ts's tab-name rejoin is skipped on this path. Nothing to disambiguate
     // against, hence the bare `-1` rather than composeSessionName's collision search.
     //
     // Deriving it here is what lets spawn.ts's `<taskSlug>-a` go: that was a second name source the
@@ -1279,8 +1311,7 @@ export function createApi(opts: {
         targetWorkspaceId: link.workspaceId, repoPath: null,
         resumeSessionId: link.sessionId,
         // Recreate the tab under the name the card already stores: without this every resumed tab is
-        // mislabelled. NOT sent as `--name` — spawn.ts omits both launch flags when resuming (the name
-        // lives in the transcript, the model with the session).
+        // mislabelled. NOT sent as `--name` — the name lives in the transcript.
         //
         // SANITIZED, not trusted, and not dropped either. `link.name` is NOT a string this route
         // composed: the attach and from-session routes take it as `z.string().default("")` straight
@@ -1289,8 +1320,10 @@ export function createApi(opts: {
         // `slugify` turns it into `fix-the-auth-bug`: the operator's intent survives, and a leading `-`
         // cannot reach `herdr tab create` as a flag.
         sessionName: resumeName,
+        ...(body.data.remoteControl === true ? { remoteControl: true } : {}),
       });
     } catch (err) {
+      resumeGuard.release(env.id, sessionId);
       return c.json({ error: { code: "resume_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
     }
     const rebuilt: SessionLink = {
@@ -1325,16 +1358,7 @@ export function createApi(opts: {
   // resumed session registers, and unassigned sessions reappear unassigned.
   app.post("/api/fleet/restore", async (c) => {
     if (opts.fleetRestore === undefined) return c.json({ error: { code: "not_configured" } }, 503);
-    const text = await c.req.text();
-    let body: unknown = {};
-    if (text !== "") {
-      try {
-        body = JSON.parse(text);
-      } catch {
-        return c.json({ error: { code: "validation", message: "invalid JSON" } }, 400);
-      }
-    }
-    const parsed = FleetRestoreRequestSchema.safeParse(body);
+    const parsed = FleetRestoreRequestSchema.safeParse(await optionalJson(c));
     if (!parsed.success) return c.json({ error: { code: "validation", message: parsed.error.message } }, 400);
     const run = await opts.fleetRestore.run(parsed.data);
     if (run.status === "ok") return c.json(run.report);
