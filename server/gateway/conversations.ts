@@ -1,0 +1,97 @@
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { z } from "zod";
+
+import type { GatewayConversation } from "../../shared/gateway-schema.ts";
+
+interface ServerRef {
+  readonly configDirs: readonly string[];
+  readonly dir: string;
+  readonly serverPid: number;
+}
+export type LiveConversation = GatewayConversation & { readonly pid: number };
+
+export interface ConversationIo {
+  /** `pid ppid` lines. */
+  readonly processTable: () => Promise<string>;
+  readonly readRecord: (file: string) => Promise<string>;
+  readonly terminate: (pid: number) => void;
+}
+
+const RecordSchema = z.object({
+  sessionId: z.string(),
+  cwd: z.string(),
+  name: z.string().nullish(),
+  status: z.string().nullish(),
+  bridgeSessionId: z.string().nullish(),
+});
+type ConversationRecord = z.infer<typeof RecordSchema>;
+
+const BRIDGE_ID_RE = /^[A-Za-z0-9_-]+$/;
+
+const defaultIo: ConversationIo = {
+  processTable: () => new Promise((resolve, reject) => {
+    execFile("ps", ["-axo", "pid=,ppid="], { timeout: 5000, encoding: "utf8" as const }, (err, stdout) => {
+      if (err) reject(new Error(err.message));
+      else resolve(stdout);
+    });
+  }),
+  readRecord: (file) => readFile(file, "utf8"),
+  terminate: (pid) => { process.kill(pid, "SIGTERM"); },
+};
+
+function childrenOf(table: string, parent: number): number[] {
+  return table.split("\n").flatMap((line) => {
+    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
+    return pid !== undefined && ppid === parent ? [pid] : [];
+  });
+}
+
+async function recordOf(ref: ServerRef, pid: number, io: ConversationIo): Promise<ConversationRecord | null> {
+  for (const configDir of ref.configDirs) {
+    try {
+      const text = await io.readRecord(path.join(configDir, "sessions", `${String(pid)}.json`));
+      const parsed = RecordSchema.safeParse(JSON.parse(text));
+      if (parsed.success && parsed.data.cwd === ref.dir) return parsed.data;
+    } catch {
+      // absent or half-written: not this config dir's
+    }
+  }
+  return null;
+}
+
+function toConversation(pid: number, r: ConversationRecord): LiveConversation {
+  const bridge = r.bridgeSessionId ?? "";
+  return {
+    pid,
+    sessionId: r.sessionId,
+    title: r.name === undefined || r.name === null || r.name === "" ? "Untitled" : r.name,
+    busy: r.status === "busy",
+    url: BRIDGE_ID_RE.test(bridge) ? `https://claude.ai/code/${bridge}` : null,
+  };
+}
+
+export async function listConversations(ref: ServerRef, io: ConversationIo = defaultIo): Promise<LiveConversation[]> {
+  const pids = childrenOf(await io.processTable(), ref.serverPid);
+  const found = await Promise.all(pids.map(async (pid) => {
+    const record = await recordOf(ref, pid, io);
+    return record === null ? [] : [toConversation(pid, record)];
+  }));
+  return found.flat();
+}
+
+export async function endConversation(
+  ref: ServerRef, sessionId: string, io: ConversationIo = defaultIo,
+): Promise<"ended" | "not_found"> {
+  // A fresh listing right before the signal: pids get reused.
+  const target = (await listConversations(ref, io)).find((c) => c.sessionId === sessionId);
+  if (target === undefined) return "not_found";
+  try {
+    io.terminate(target.pid);
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "ESRCH") return "not_found";
+    throw err;
+  }
+  return "ended";
+}
