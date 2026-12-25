@@ -82,10 +82,12 @@ function loadState(filePath: string, hostname: string): State {
   try {
     return StateSchema.parse(JSON.parse(readFileSync(filePath, "utf8")));
   } catch (err) {
-    console.warn(`[gateway] unreadable state file, staying off: ${err instanceof Error ? err.message : String(err)}`);
+    console.warn(`[gateway] unreadable state file, staying off: ${messageOf(err)}`);
     return off;
   }
 }
+
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 const lastLines = (screen: string): string =>
   screen.split("\n").map((l) => l.trimEnd()).filter((l) => l !== "").slice(-5).join("\n");
@@ -117,6 +119,11 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
     return classifyPane(await herdr.paneProcesses(env, state.paneId), await folder());
   }
 
+  function unanswered(reason: string): void {
+    if (live.detail !== NO_ANSWER) console.warn(`[gateway] ${reason}`);
+    live.detail = NO_ANSWER;
+  }
+
   function settle(phase: GatewayPhase, nextAttemptAt: number | null = null): void {
     live.phase = phase;
     live.nextAttemptAt = nextAttemptAt;
@@ -126,9 +133,10 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
   async function launch(env: HerdrEnv): Promise<void> {
     live.launchedAt = deps.now();
     live.miss = null;
+    dir = await deps.writeFolder(state.name);
     let paneId = state.paneId;
     if (paneId === null) {
-      const created = await herdr.workspaceCreate(env, await folder(), "corral gateway");
+      const created = await herdr.workspaceCreate(env, dir, "corral gateway");
       if (created.rootPaneId === undefined) throw new Error("workspace create returned no pane");
       paneId = created.rootPaneId;
       save({ ...state, paneId });
@@ -138,12 +146,17 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
   }
 
   async function observe(env: HerdrEnv): Promise<void> {
-    const owner = await ownerOf(env);
-    if (owner.kind === "unknown") {
-      live.detail = NO_ANSWER;
+    const startingUntil = graceEnd();
+    // Nothing to read after a failed create; keep its reason on screen.
+    if (state.paneId === null && startingUntil !== null) {
+      live.nextAttemptAt = startingUntil;
       return;
     }
-    const startingUntil = graceEnd();
+    const owner = await ownerOf(env);
+    if (owner.kind === "unknown") {
+      unanswered("the pane reports no processes");
+      return;
+    }
     live.serverPid = owner.kind === "gateway" ? owner.serverPid : null;
     live.ours = owner.kind === "gateway" || owner.kind === "shell" || (startingUntil !== null && live.ours);
     const screen = live.ours && owner.kind !== "gone" && state.paneId !== null
@@ -190,8 +203,8 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
     }
     try {
       await observe(env);
-    } catch {
-      live.detail = NO_ANSWER;
+    } catch (err) {
+      unanswered(messageOf(err));
     }
   }
 
@@ -216,7 +229,9 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
       if (owner.kind === "unknown") throw new GatewayRefusal(409, NO_ANSWER);
       if (owner.kind === "gateway" || owner.kind === "shell") await herdr.closePane(env, paneId);
     } catch (err) {
-      throw err instanceof GatewayRefusal ? err : new GatewayRefusal(409, NO_ANSWER);
+      if (err instanceof GatewayRefusal) throw err;
+      console.warn(`[gateway] stop failed: ${messageOf(err)}`);
+      throw new GatewayRefusal(409, NO_ANSWER);
     }
   }
 
@@ -247,7 +262,7 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
       throw new GatewayRefusal(400, env === null ? "choose an environment first" : `"${env}" is not a local environment`);
     }
     if (state.enabled && !enabled) await stopServer();
-    if (turningOn || name !== state.name) dir = await deps.writeFolder(name);
+    if (name !== state.name) dir = await deps.writeFolder(name);
     save({ enabled, env, name, paneId: enabled ? state.paneId : null });
     if (!enabled) live = fresh();
     if (turningOn) await supervise();
@@ -259,7 +274,12 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
 
   return {
     init: () => locked(async () => {
-      dir = await deps.writeFolder(state.name);
+      if (!state.enabled) return;
+      try {
+        dir = await deps.writeFolder(state.name);
+      } catch (err) {
+        console.warn(`[gateway] cannot write the folder: ${messageOf(err)}`);
+      }
       await supervise();
     }),
     tick,

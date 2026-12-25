@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import type { HerdrEnv } from "../environments.ts";
 import { createGatewayManager, GatewayRefusal, type GatewayManager } from "../server/gateway/manager.ts";
@@ -24,11 +24,16 @@ const foreign: PaneProcesses = { shellPid: 1, processes: [{ pid: 9, argv: ["vim"
 
 let root: string;
 let statePath: string;
+let warn: MockInstance<typeof console.warn>;
 beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   root = mkdtempSync(path.join(os.tmpdir(), "gateway-manager-"));
   statePath = path.join(root, "gateway.json");
 });
-afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
 
 const saved = (): unknown => JSON.parse(readFileSync(statePath, "utf8"));
 const store = (s: object): void => {
@@ -43,9 +48,10 @@ function fake(envs: readonly HerdrEnv[] = [local("local"), local("other"), REMOT
     down: false,
     ignoresInterrupt: false,
     created: 0,
-    typed: [] as string[],
-    interrupted: 0,
-    closed: 0,
+    unwritable: false,
+    typed: [] as { pane: string; line: string }[],
+    interrupted: [] as string[],
+    closed: [] as string[],
     folders: [] as string[],
     stateWhenTyping: [] as unknown[],
   };
@@ -58,7 +64,11 @@ function fake(envs: readonly HerdrEnv[] = [local("local"), local("other"), REMOT
     port: 8787,
     now: () => world.clock,
     sleep: (ms) => { world.clock += ms; return Promise.resolve(); },
-    writeFolder: (name) => { world.folders.push(name); return Promise.resolve(DIR); },
+    writeFolder: (name) => {
+      if (world.unwritable) return Promise.reject(new Error("read-only folder"));
+      world.folders.push(name);
+      return Promise.resolve(DIR);
+    },
     herdr: {
       paneProcesses: () => answer(() => world.pane),
       readVisible: () => answer(() => world.screen),
@@ -68,12 +78,15 @@ function fake(envs: readonly HerdrEnv[] = [local("local"), local("other"), REMOT
         world.pane = shell;
         return { workspaceId: "w2", rootTabId: "w2:t1", rootPaneId: `w2:p${String(world.created)}` };
       }),
-      paneRun: (_env, _paneId, text) => answer(() => { world.typed.push(text); world.stateWhenTyping.push(saved()); }),
-      paneInterrupt: () => answer(() => {
-        world.interrupted += 1;
+      paneRun: (env, paneId, line) => answer(() => {
+        world.typed.push({ pane: `${env.id}:${paneId}`, line });
+        world.stateWhenTyping.push(saved());
+      }),
+      paneInterrupt: (env, paneId) => answer(() => {
+        world.interrupted.push(`${env.id}:${paneId}`);
         if (!world.ignoresInterrupt) world.pane = shell;
       }),
-      closePane: () => answer(() => { world.closed += 1; world.pane = null; }),
+      closePane: (env, paneId) => answer(() => { world.closed.push(`${env.id}:${paneId}`); world.pane = null; }),
     },
   });
   return { world, make };
@@ -105,7 +118,7 @@ describe("supervision", () => {
     expect(m.server()).toEqual({ env: local("local"), pid: 7 });
     expect(m.isHidden("local", "w1:p1")).toBe(true);
     expect(m.isHidden("other", "w1:p1")).toBe(false);
-    expect([world.created, world.typed.length, world.folders]).toEqual([0, 0, ["box"]]);
+    expect([world.created, world.typed, world.folders]).toEqual([0, [], ["box"]]);
   });
 
   it("waits on the trust question", async () => {
@@ -154,8 +167,8 @@ describe("supervision", () => {
     expect(world.typed).toEqual([]);
     await m.tick();
     expect(m.status()).toMatchObject({ phase: "not_working", paneId: "w1:p1" });
-    expect(world.typed).toEqual([expect.stringContaining("claude remote-control")]);
-    expect(world.created).toBe(0);
+    expect(world.typed).toEqual([{ pane: "local:w1:p1", line: expect.stringContaining("claude remote-control") }]);
+    expect([world.created, world.folders]).toEqual([0, ["box", "box"]]);
   });
 
   it.each([["gone", null], ["foreign", foreign]])("opens a new workspace when the pane is %s twice", async (_, pane) => {
@@ -163,7 +176,7 @@ describe("supervision", () => {
     expect(world.created).toBe(0);
     await m.tick();
     expect(m.status()).toMatchObject({ phase: "not_working", paneId: "w2:p1" });
-    expect([world.created, world.typed.length]).toEqual([1, 1]);
+    expect([world.created, world.typed.map((t) => t.pane)]).toEqual([1, ["local:w2:p1"]]);
   });
 
   it("needs the same miss twice", async () => {
@@ -217,13 +230,55 @@ describe("supervision", () => {
     await expect(m.init()).resolves.toBeUndefined();
     expect(m.status()).toMatchObject({ phase: "starting", detail: "herdr does not answer" });
     expect(m.isHidden("local", "w1:p1")).toBe(false);
+    await m.tick();
+    expect(warn.mock.calls).toEqual([[expect.stringContaining("connection refused")]]);
   });
 
   it("never touches a foreign pane and does not hide it", async () => {
     const { m, world } = await adopted(foreign);
     expect(m.isHidden("local", "w1:p1")).toBe(false);
     await m.configure({ enabled: false });
-    expect([world.typed.length, world.interrupted, world.closed]).toEqual([0, 0, 0]);
+    expect([world.typed, world.interrupted, world.closed]).toEqual([[], [], []]);
+  });
+
+  it("leaves an adopted pane alone once it reads foreign", async () => {
+    const { m, world } = await adopted(gateway);
+    expect(m.isHidden("local", "w1:p1")).toBe(true);
+    world.pane = foreign;
+    await m.tick();
+    expect(m.isHidden("local", "w1:p1")).toBe(false);
+    expect(world.typed).toEqual([]);
+    await m.tick();
+    await m.configure({ enabled: false });
+    expect(world.typed.map((t) => t.pane)).toEqual(["local:w2:p1"]);
+    expect([...world.interrupted, ...world.closed]).not.toContain("local:w1:p1");
+  });
+
+  it("resolves init with an unwritable folder while on", async () => {
+    store({});
+    const { world, make } = fake();
+    world.unwritable = true;
+    await expect(make().init()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("read-only folder"));
+  });
+
+  it("leaves the folder alone on init while off", async () => {
+    store({ enabled: false, paneId: null });
+    const { world, make } = fake();
+    await make().init();
+    expect(world.folders).toEqual([]);
+  });
+
+  it("keeps the reason of a failed workspace create until the next attempt", async () => {
+    const { world, make } = fake();
+    world.down = true;
+    const m = make();
+    await m.configure({ enabled: true, env: "local" });
+    const next = world.clock + 60_000;
+    world.clock += 5000;
+    await m.tick();
+    expect(m.status()).toMatchObject({ phase: "starting", detail: "herdr does not answer", nextAttemptAt: next });
+    expect(warn.mock.calls).toEqual([[expect.stringContaining("connection refused")]]);
   });
 
   it("ticks every 5 s between start and stop", async () => {
@@ -251,13 +306,13 @@ describe("turning off", () => {
     const { m, world } = await adopted(pane);
     await expect(m.configure({ enabled: false })).resolves.toMatchObject({ enabled: false, phase: "off", paneId: null, detail: "" });
     expect(saved()).toEqual(OFF);
-    expect([world.interrupted, world.closed]).toEqual([0, 0]);
+    expect([world.interrupted, world.closed]).toEqual([[], []]);
   });
 
   it("interrupts the gateway, then closes its pane", async () => {
     const { m, world } = await adopted(gateway);
     await m.configure({ enabled: false });
-    expect([world.interrupted, world.closed]).toEqual([1, 1]);
+    expect([world.interrupted, world.closed]).toEqual([["local:w1:p1"], ["local:w1:p1"]]);
     expect(saved()).toEqual(OFF);
     expect(m.server()).toBeNull();
     expect(m.isHidden("local", "w1:p1")).toBe(false);
@@ -269,14 +324,14 @@ describe("turning off", () => {
     const before = world.clock;
     await m.configure({ enabled: false });
     expect(world.clock - before).toBe(15_000);
-    expect(world.closed).toBe(1);
+    expect(world.closed).toEqual(["local:w1:p1"]);
     expect(saved()).toEqual(OFF);
   });
 
   it("closes a bare shell without Ctrl+C", async () => {
     const { m, world } = await adopted(shell);
     await m.configure({ enabled: false });
-    expect([world.interrupted, world.closed]).toEqual([0, 1]);
+    expect([world.interrupted, world.closed]).toEqual([[], ["local:w1:p1"]]);
   });
 
   it("is refused while herdr does not answer, and writes nothing", async () => {
@@ -286,6 +341,7 @@ describe("turning off", () => {
     await expect(m.configure({ enabled: false, name: "new" })).rejects.toThrow(new GatewayRefusal(409, "herdr does not answer"));
     expect(readFileSync(statePath, "utf8")).toBe(before);
     expect(m.status()).toMatchObject({ enabled: true, name: "box" });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("connection refused"));
   });
 
   it("is refused while a fresh launch is not in the pane yet", async () => {
@@ -294,7 +350,7 @@ describe("turning off", () => {
     const before = readFileSync(statePath, "utf8");
     await expect(m.configure({ enabled: false })).rejects.toThrow("still starting, try again in a minute");
     expect(readFileSync(statePath, "utf8")).toBe(before);
-    expect(world.closed).toBe(0);
+    expect(world.closed).toEqual([]);
   });
 });
 
@@ -305,6 +361,15 @@ describe("configure", () => {
     await Promise.all([m.configure({ enabled: true, env: "local" }), m.configure({ enabled: true })]);
     expect([world.created, world.typed.length]).toEqual([1, 1]);
     expect(m.status()).toMatchObject({ enabled: true, env: "local", phase: "starting" });
+  });
+
+  it("leaves nothing behind after concurrent on and off", async () => {
+    const { world, make } = fake();
+    const m = make();
+    await Promise.all([m.configure({ enabled: true, env: "local" }), m.configure({ enabled: false })]);
+    expect([world.created, world.closed]).toEqual([1, ["local:w2:p1"]]);
+    expect(saved()).toEqual({ enabled: false, env: "local", name: "host-name", paneId: null });
+    expect(m.status().phase).toBe("off");
   });
 
   it("refuses to turn on without an environment", async () => {
@@ -332,7 +397,7 @@ describe("configure", () => {
     await m.configure({ env: "other" });
     await m.tick();
     expect(saved()).toEqual({ enabled: false, env: "other", name: "host-name", paneId: null });
-    expect([world.created, world.typed.length]).toEqual([0, 0]);
+    expect([world.created, world.typed]).toEqual([0, []]);
   });
 
   it("reports a stored environment that left the config, and off forgets the pane", async () => {
@@ -344,7 +409,7 @@ describe("configure", () => {
     expect(m.status().detail).toContain("nowhere");
     await m.configure({ enabled: false });
     expect(saved()).toEqual({ enabled: false, env: "nowhere", name: "box", paneId: null });
-    expect([world.interrupted, world.closed]).toEqual([0, 0]);
+    expect([world.interrupted, world.closed]).toEqual([[], []]);
   });
 
   it("rewrites the folder on a name change and types nothing", async () => {
@@ -358,20 +423,16 @@ describe("configure", () => {
 
 describe("state file", () => {
   it("is off without a file, named after the host", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(fake().make().status()).toMatchObject({ enabled: false, env: null, name: "host-name", phase: "off" });
     expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
   });
 
   it.each(["{", "{\"enabled\":true}"])("is off with one warning for %s", async (text) => {
     writeFileSync(statePath, text);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const m = fake().make();
     await m.init();
     await m.tick();
     expect(m.status().enabled).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
   });
 });
