@@ -96,7 +96,7 @@ describe("card writes", () => {
   ])("task_close: $name", async ({ pane, listed }) => {
     const cards = [board([card({ sessions: [link({ paneId: pane, sessionId: null })] })])];
     const editTask = async () => ({ ...task, status: "done" });
-    const state = async () => snapshot([row({ sessionId: null })]);
+    const state = async () => snapshot([row()]);
     const { call } = await connect(stub({ editTask, boards: async () => cards, state }));
     const out = (await call("corral_task_close", { ...at, cardTitle: "Fix the thing", status: "done" })).text;
     expect(out.includes("still live")).toBe(listed);
