@@ -99,6 +99,14 @@ describe("endConversation", () => {
     expect(signalled).toEqual([]);
   });
 
+  it("sends nothing once the pid carries another conversation", async () => {
+    const { io, files, signalled } = fakeIo([201], { [file(201)]: record() });
+    expect(await listConversations(ref, io)).toHaveLength(1);
+    files[file(201)] = record({ sessionId: "other" });
+    expect(await endConversation(ref, id, io)).toBe("not_found");
+    expect(signalled).toEqual([]);
+  });
+
   it("counts a process that vanished before the signal as not found", async () => {
     const { io } = fakeIo([201], { [file(201)]: record() });
     const failing = (code: string): ConversationIo => ({
