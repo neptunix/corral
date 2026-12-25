@@ -19,6 +19,7 @@ import { createDiagnosticsSweep } from "./diagnostics-sweep.ts";
 import { runLocalTool } from "./exec-tool.ts";
 import { createFleetMirror, ensureMirrorGitignore, mirrorPath } from "./fleet-mirror.ts";
 import { createFleetRestore } from "./fleet-restore.ts";
+import { ensureGatewayGitignore } from "./gateway/folder.ts";
 import { createGit } from "./git.ts";
 import { closePane, defaultExec, listAllPanes, listWorkspaces, listWorkspacesStrict, paneIdentity, readPane, workspaceClose } from "./herdr.ts";
 import { assertLoopback } from "./host-guard.ts";
@@ -58,6 +59,7 @@ void (async () => {
   // BEFORE git.start(): the mirror is high-churn derived state and must never enter the board
   // store's git history (the auto-commit is `add -A`).
   await ensureMirrorGitignore(BOARD_DATA_DIR);
+  ensureGatewayGitignore(BOARD_DATA_DIR);
   git.start();
   await sweepUploadRoot(UPLOAD_ROOT); // clear last run's dropped files (bounded disk use, no GC)
   await sweepBriefRoot(BRIEF_ROOT); // same contract for MCP spawn briefs
