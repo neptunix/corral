@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 
-import type { GatewayConversation } from "../../shared/gateway-schema.ts";
+import { type GatewayConversation, NEW_CONVERSATION } from "../../shared/gateway-schema.ts";
 
 export interface ServerRef {
   readonly configDirs: readonly string[];
@@ -23,6 +23,7 @@ const RecordSchema = z.object({
   sessionId: z.string(),
   cwd: z.string(),
   name: z.string().nullish(),
+  nameSource: z.string().nullish(),
   status: z.string().nullish(),
   bridgeSessionId: z.string().nullish(),
 });
@@ -63,11 +64,13 @@ async function recordOf(ref: ServerRef, pid: number, io: ConversationIo): Promis
 }
 
 function toConversation(pid: number, r: ConversationRecord): LiveConversation {
+  // "derived": Claude made the name up from the folder.
+  const name = r.nameSource === "derived" ? "" : r.name ?? "";
   const bridge = r.bridgeSessionId ?? "";
   return {
     pid,
     sessionId: r.sessionId,
-    title: r.name === undefined || r.name === null || r.name === "" ? "Untitled" : r.name,
+    title: name === "" ? NEW_CONVERSATION : name,
     busy: r.status === "busy",
     url: BRIDGE_ID_RE.test(bridge) ? `https://claude.ai/code/${bridge}` : null,
   };

@@ -30,11 +30,11 @@ describe("listConversations", () => {
   it("lists the server's children whose record names the folder, from any config dir", async () => {
     const { io } = fakeIo([201, 202], {
       [file(201)]: record(),
-      [file(202, "/cfg/b")]: record({ sessionId: "s2", name: "Second", status: "busy" }),
+      [file(202, "/cfg/b")]: record({ sessionId: "s2", name: "Second", nameSource: "user", status: "busy" }),
     });
     expect(await listConversations(ref, io)).toEqual([
       {
-        pid: 201, sessionId: "00000000-0000-4000-8000-000000000001", title: "gateway-probe-da", busy: false,
+        pid: 201, sessionId: "00000000-0000-4000-8000-000000000001", title: "New conversation", busy: false,
         url: "https://claude.ai/code/session_01AAAAAAAAAAAAAAAAAAAAAA",
       },
       { pid: 202, sessionId: "s2", title: "Second", busy: true, url: "https://claude.ai/code/session_01AAAAAAAAAAAAAAAAAAAAAA" },
@@ -65,9 +65,9 @@ describe("listConversations", () => {
     expect((await listConversations(ref, io))[0]?.url).toBeNull();
   });
 
-  it.each([undefined, null, ""])("titles the name %j Untitled, and only busy is busy", async (name) => {
-    const { io } = fakeIo([201], { [file(201)]: record({ name, status: "waiting" }) });
-    expect((await listConversations(ref, io))[0]).toMatchObject({ title: "Untitled", busy: false });
+  it.each([undefined, null, ""])("calls the name %j a new conversation, and only busy is busy", async (name) => {
+    const { io } = fakeIo([201], { [file(201)]: record({ name, nameSource: undefined, status: "waiting" }) });
+    expect((await listConversations(ref, io))[0]).toMatchObject({ title: "New conversation", busy: false });
   });
 });
 

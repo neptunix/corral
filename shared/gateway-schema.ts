@@ -11,6 +11,9 @@ export const OPERATOR_ASK: readonly string[] = [
 
 export const GATEWAY_CAPACITY = 8;
 
+/** Title of a conversation without a name of its own. */
+export const NEW_CONVERSATION = "New conversation";
+
 export const GatewayPhaseSchema = z.enum(["off", "starting", "waiting", "running", "not_working"]);
 export type GatewayPhase = z.infer<typeof GatewayPhaseSchema>;
 
