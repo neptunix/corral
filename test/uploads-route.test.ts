@@ -10,7 +10,7 @@ import type { Poller } from "../server/poller.ts";
 const local: HerdrEnv = { id: "e-local", label: "L", kind: "local", claudeConfigDirs: [], spawnCommand: "claude", repos: {} };
 const remote: HerdrEnv = { id: "e-remote", label: "R", kind: "remote", sshHost: "h", socket: "~/s.sock", herdrBin: "~/herdr", claudeConfigDirs: [], spawnCommand: "claude", repos: {} };
 const poller: Poller = {
-  getSnapshot: () => ({ envs: {}, sessions: [] }), getAttention: () => ({}),
+  getSnapshot: () => ({ envs: {}, sessions: [] }), getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   onSnapshot: () => () => undefined, pollOnce: () => Promise.resolve(undefined),
   refreshEnv: () => Promise.resolve(undefined),
   runClaudeSweepOnce: () => Promise.resolve(undefined), start: () => undefined, stop: () => undefined,

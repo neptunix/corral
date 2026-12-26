@@ -26,7 +26,7 @@ const attention: AttentionMap = {
 };
 const poller: Poller = {
   getSnapshot: () => snap,
-  getAttention: () => attention,
+  getAttention: () => attention, getRegistryUpdatedAt: () => new Map(),
   onSnapshot: () => () => undefined,
   pollOnce: async () => undefined,
   refreshEnv: async () => undefined,

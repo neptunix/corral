@@ -1,5 +1,5 @@
 import {
-  type Board, type BoardState, type EnrichedTask,
+  type Board, type BoardState,
   type GlobalState, type SessionLink, type Task,
   ColumnSchema,
   DEFAULT_COLUMNS,
@@ -37,12 +37,13 @@ import { briefByteLength, cleanupBrief, composeBrief, START_COMMAND_FALLBACK, wr
 import { cardSignal } from "./card-signal.ts";
 import { syncClaudeThemeBase, syncRemoteClaudeThemeBase, ThemeModeSchema } from "./claude-theme.ts";
 import type { DiagnosticsStore } from "./diagnostics-store.ts";
+import { enrichTask } from "./enrich.ts";
 import type { FleetRestore } from "./fleet-restore.ts";
 import { closePane, listWorkspaces, paneIdentity, readPane, type ReadFn, UUID_RE } from "./herdr.ts";
 import { isLoopbackHost } from "./host-guard.ts";
-import { displacingName } from "./link-name.ts";
-import { buildLiveIndex, resolveLiveRow } from "./live-resolve.ts";
+import { buildLiveIndex, type LiveIndex } from "./live-resolve.ts";
 import type { Poller } from "./poller.ts";
+import { buildRecent, countWaiting } from "./recent.ts";
 import { writeRemoteFile } from "./remote-write.ts";
 import { isSessionBound, linkBindsSession, resolveLinkIndex } from "./session-binding.ts";
 import { composeSessionName, fallbackNamePrefix, NAME_MAX, sanitizeSlug, slugify, SpawnRefused } from "./spawn.ts";
@@ -80,21 +81,20 @@ export type SpawnFn = (opts: SpawnOpts) => Promise<SpawnResult>;
 
 // ---------- board/task helpers ----------
 
-function buildUnassigned(storage: Storage | undefined, snapshot: Snapshot): SessionRow[] {
-  if (storage === undefined) return [];
-  const allBoards = storage.getAllBoards();
+function buildUnassigned(boards: readonly Board[] | undefined, snapshot: Snapshot): SessionRow[] {
+  if (boards === undefined) return [];
   const assignedPanes = new Set<string>();
   const assignedSessions = new Set<string>();
-  for (const board of allBoards) {
+  for (const board of boards) {
     for (const task of board.tasks) {
       for (const link of task.sessions) {
-        // Keep this pool the complement of buildBoardState's binding — a live session is unassigned iff no
+        // Keep this pool the complement of enrichTask's binding — a live session is unassigned iff no
         // card binds it (holds while live session UUIDs are unique per env, the same assumption
-        // buildBoardState's bySession index already makes). A link WITH a sessionId binds that UUID's live
+        // buildLiveIndex's bySession index already makes). A link WITH a sessionId binds that UUID's live
         // row, NOT whatever now holds its stored paneId, so it claims ONLY by sessionId: also claiming the
         // paneId would hide a same-pane `/new` replacement (pane keeps its id, gets a NEW uuid; the stale
         // link resolves by sessionId → detached). Churn (stale paneId, stable uuid at a new pane) stays
-        // excluded. A link WITHOUT a sessionId is legacy/best-effort → claim by paneId, as buildBoardState
+        // excluded. A link WITHOUT a sessionId is legacy/best-effort → claim by paneId, as enrichTask
         // binds it. (A live row whose sessionId is briefly null mid-`/new` surfaces to the pool by design.)
         if (link.sessionId !== null && link.sessionId !== "") assignedSessions.add(`${link.env}:${link.sessionId}`);
         else assignedPanes.add(`${link.env}:${link.paneId}`);
@@ -106,80 +106,16 @@ function buildUnassigned(storage: Storage | undefined, snapshot: Snapshot): Sess
     (s.sessionId === null || !assignedSessions.has(`${s.env}:${s.sessionId}`)));
 }
 
-function buildBoardState(board: Board, storage: Storage, snapshot: Snapshot, attention: AttentionMap, diagnostics: DiagnosticsSnapshot): BoardState {
-  const index = buildLiveIndex(snapshot.sessions);
-
-  // `log` is destructured OUT rather than the other fields being listed in: this frame goes to every
-  // open board on every poll tick, and a spread would put the whole log on every one of them. Naming
-  // only what must not ride keeps the omission the compiler checks — EnrichedTaskSchema is
-  // TaskSchema.omit({ log }) extended, so a field added to the card reaches the web without anyone
-  // remembering to add it here, while `log` still cannot. The counters are the frame's whole account
-  // of the log — what the card's badge reads (web/src/components/TaskCard.tsx) without the entries.
-  const enrichedTasks: EnrichedTask[] = sortTasks(board.tasks).map(({ log, ...task }) => ({
-    ...task,
-    logCount: log.length,
-    noteCount: log.filter((e) => e.kind === "note").length,
-    lastLogAtMs: log.at(-1)?.atMs ?? null,
-    sessions: task.sessions.map((link) => {
-      // Resolve the live row. When the link carries a stable sessionId, TRUST IT over the stored
-      // paneId: a herdr restart reassigns paneIds, so the stored paneId may now belong to a *different*
-      // session — a paneId hit whose sessionId disagrees is a stale reuse, not ours. So we take the
-      // paneId hit only when it has no sessionId to contradict us; otherwise (miss, or hit with a
-      // mismatched id) we resolve by the sessionId index and override the enriched paneId with the live
-      // row's current one. A sessionId that resolves to nothing → detached (our session is gone), never
-      // mis-bound to whoever now holds the pane. Without a sessionId we fall back to the plain paneId
-      // hit (best-effort, legacy links). Non-destructive: the stored link is untouched (the reconciler
-      // owns write-side backfill); we only heal what we serve. paneId is NOT unique within a task: after
-      // a same-pane `/new`, a detached link (old uuid) and a live link (new uuid) both enrich to the
-      // reused paneId. React-key uniqueness rests on TaskCard's sessionId-inclusive key
-      // (web/src/components/TaskCard.tsx), and every paneId-keyed write resolves the specific link by
-      // sessionId (server/session-binding.ts).
-      const live = resolveLiveRow(link, index);
-      const paneId = live?.paneId ?? link.paneId;
-      // Bound first, then tested for empty, so a degenerate name FALLS THROUGH to the tab label rather
-      // than ending the chain rendering "" — the one value a card must never show.
-      const claudeName = live === undefined ? "" : displacingName(live);
-      return {
-        ...link,
-        paneId,
-        // For a LIVE session the herdr row carries the CURRENT labels, so prefer them — a tab rename or
-        // workspace move then shows immediately. The stored link labels are only a bind-time snapshot
-        // (they go stale on rename) and are the source of truth for nothing that's displayed: they serve
-        // ONLY as a fallback when there is no live row (detached) or the live label is unknown ("?"/"").
-        // `name` is rendered on the live card as well as the detached one, so it prefers the LIVE
-        // registry name — the same way tabLabel prefers the live herdr label. Gated on claudeNameUserSet
-        // exactly as the tab renamer (server/tab-namer.ts) and the fleet mirror are: a Claude auto-name
-        // must not displace a label the operator set by hand, or the board and the terminal would
-        // disagree permanently — nothing would ever push that name onto the tab. Then the LIVE tab label,
-        // because the stored link.name is only a bind-time snapshot and the reconciler refreshes it for
-        // user-set names alone; then the stored name; then paneId, which heals a record persisted empty.
-        tabLabel: live !== undefined && live.tab !== "" && live.tab !== "?" ? live.tab : link.tabLabel,
-        workspaceLabel: live !== undefined && live.workspace !== "" && live.workspace !== "?" ? live.workspace : link.workspaceLabel,
-        name: claudeName !== "" ? claudeName
-          : live !== undefined && live.tab !== "" && live.tab !== "?" ? live.tab
-          : link.name !== "" ? link.name : paneId,
-        live: live !== undefined
-          ? { status: live.status, model: live.statusline?.model ?? null,
-              ctxPct: live.statusline?.ctx.pct !== null && live.statusline?.ctx.pct !== undefined
-                ? String(live.statusline.ctx.pct) : null,
-              detached: false, recap: live.recap, recapAt: live.recapAt,
-              recapStatus: live.recapStatus, recapSource: live.recapSource, statusline: live.statusline,
-              claudeStatus: live.claudeStatus, claudeName: live.claudeName, waitingFor: live.waitingFor,
-              remoteControl: live.remoteControl, registryStatus: live.registryStatus }
-          : { status: "unknown", model: null, ctxPct: null, detached: true,
-              recap: null, recapAt: null, recapStatus: null, recapSource: null, statusline: null,
-              claudeStatus: null, claudeName: null, waitingFor: null, remoteControl: null, registryStatus: null },
-      };
-    }),
-  }));
+function buildBoardState(board: Board, boards: readonly Board[], snapshot: Snapshot, index: LiveIndex, attention: AttentionMap, diagnostics: DiagnosticsSnapshot): BoardState {
+  const enrichedTasks = sortTasks(board.tasks).map((task) => enrichTask(task, index));
 
   return {
-    // Same reason as the explicit list above, and not redundant with it: `board` carries its own copy
+    // Not redundant with enrichTask dropping `log`: `board` carries its own copy
     // of the task list, so leaving it whole would ship every log on every tick through the other half
     // of the frame.
     board: toBoardFrame(board),
     tasks: enrichedTasks,
-    unassigned: buildUnassigned(storage, snapshot),
+    unassigned: buildUnassigned(boards, snapshot),
     envs: snapshot.envs,
     attention,
     accounts: aggregateAccounts(snapshot.sessions),
@@ -424,13 +360,31 @@ export function createApi(opts: {
     return c.json({ ok: true, updated: counts.reduce((a, b) => a + b, 0) });
   });
 
+  // One frame for the stream and its seed: boards read once, live sessions indexed once.
+  function buildFrame(s: Snapshot, q: { boardId: string | undefined; board: Board | null; recent: boolean }): BoardState | GlobalState {
+    const boards = opts.storage?.getAllBoards();
+    const index = buildLiveIndex(s.sessions);
+    const attention = opts.poller.getAttention();
+    const frame = q.board !== null && boards !== undefined
+      ? buildBoardState(q.board, boards, s, index, attention, diagnosticsSnapshot())
+      : { unassigned: buildUnassigned(boards, s), envs: s.envs, attention, accounts: aggregateAccounts(s.sessions), diagnostics: diagnosticsSnapshot() };
+    if (!q.recent) return frame;
+    if (q.boardId !== undefined) return { ...frame, waitingByBoard: countWaiting(boards ?? [], index) };
+    const { cards, waitingByBoard } = buildRecent({
+      boards: boards ?? [], index, attention, registryAt: opts.poller.getRegistryUpdatedAt(), envs: s.envs,
+    });
+    return { ...frame, waitingByBoard, recent: cards };
+  }
+
   app.get("/api/state", (c) => {
     const boardId = c.req.query("board");
+    const recent = c.req.query("view") === "recent";
     if (boardId !== undefined && opts.storage !== undefined) {
       const board = opts.storage.getBoard(boardId);
       if (board === null) return c.json({ error: { code: "not_found" } }, 404);
-      return c.json(buildBoardState(board, opts.storage, opts.poller.getSnapshot(), opts.poller.getAttention(), diagnosticsSnapshot()));
+      return c.json(buildFrame(opts.poller.getSnapshot(), { boardId, board, recent }));
     }
+    if (recent) return c.json(buildFrame(opts.poller.getSnapshot(), { boardId, board: null, recent }));
     return c.json(opts.poller.getSnapshot());
   });
 
@@ -564,17 +518,15 @@ export function createApi(opts: {
     c.header("X-Accel-Buffering", "no");
     return streamSSE(c, async (stream) => {
       const boardId = new URL(c.req.url).searchParams.get("board") ?? undefined;
+      const recent = c.req.query("view") === "recent";
       let writing = false;
 
       // Every frame must parse under the client's StreamFrameSchema (useEventSource silently drops
       // frames that don't). No/unknown board → the GlobalState shape, NOT a bare Snapshot, so the
       // attention feed and unassigned list keep updating on that view.
       function buildPayload(s: Snapshot): BoardState | GlobalState {
-        if (boardId !== undefined && opts.storage !== undefined) {
-          const board = opts.storage.getBoard(boardId);
-          if (board !== null) return buildBoardState(board, opts.storage, s, opts.poller.getAttention(), diagnosticsSnapshot());
-        }
-        return { unassigned: buildUnassigned(opts.storage, s), envs: s.envs, attention: opts.poller.getAttention(), accounts: aggregateAccounts(s.sessions), diagnostics: diagnosticsSnapshot() };
+        const board = boardId !== undefined ? opts.storage?.getBoard(boardId) ?? null : null;
+        return buildFrame(s, { boardId, board, recent });
       }
 
       const send = (s: Snapshot): void => {

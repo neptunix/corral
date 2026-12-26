@@ -1,10 +1,12 @@
 import { StreamFrameSchema } from "@shared/board-schema.ts";
 import type { BoardState } from "@shared/board-schema.ts";
+import { emptyDiagnostics } from "@shared/diagnostics-schema.ts";
 import type { AttentionMap, Snapshot } from "@shared/schema";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { z } from "zod";
 
 import { ENVIRONMENTS } from "../environments.ts";
 import { createApi } from "../server/api.ts";
@@ -17,7 +19,7 @@ const snap: Snapshot = {
 };
 const poller: Poller = {
   getSnapshot: () => snap,
-  getAttention: () => ({}),
+  getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   onSnapshot: () => () => {},
   // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -226,5 +228,81 @@ describe("POST Content-Type guard", () => {
   it("does not touch GET", async () => {
     const res = await createApi({ poller, envs: ENVIRONMENTS }).request("/api/health", { headers: { "Content-Type": "text/plain" } });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("view=recent", () => {
+  let tmpDir: string;
+  beforeEach(() => { tmpDir = mkdtempSync(path.join(os.tmpdir(), "api-recent-")); });
+  afterEach(() => { rmSync(tmpDir, { recursive: true, force: true }); });
+
+  const post = (body: unknown): RequestInit => ({
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
+  async function setup() {
+    const storage = createStorage(tmpDir);
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage });
+    await app.request("/api/boards", post({ label: "Test" }));
+    const { id } = z.object({ id: z.string() }).parse(
+      await (await app.request("/api/boards/test/tasks", post({ title: "T", status: "todo" }))).json());
+    await app.request(`/api/boards/test/tasks/${id}/attach`, post({ env: "work-local", paneId: "w1-1" }));
+    return { app, storage, id };
+  }
+
+  async function firstFrame(app: ReturnType<typeof createApi>, url: string): Promise<unknown> {
+    const res = await app.request(url);
+    const reader = res.body!.getReader();
+    let text = "";
+    while (!text.includes("\n\n")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += new TextDecoder().decode(value);
+    }
+    await reader.cancel();
+    const line = text.split("\n").find((l) => l.startsWith("data:"));
+    const frame: unknown = JSON.parse(line!.slice("data:".length));
+    expect(StreamFrameSchema.safeParse(frame).success).toBe(true);
+    return frame;
+  }
+
+  it("without a board carries recent cards and waiting counts", async () => {
+    const { app, id } = await setup();
+    const frame = StreamFrameSchema.parse(await firstFrame(app, "/api/stream?view=recent"));
+    expect(frame.waitingByBoard).toEqual({ test: 0 });
+    expect(frame.recent?.map((c) => [c.boardId, c.boardLabel, c.task.id])).toEqual([["test", "Test", id]]);
+  });
+
+  it("with a board adds only the waiting counts to the board frame", async () => {
+    const { app } = await setup();
+    const plain = await firstFrame(app, "/api/stream?board=test");
+    const frame = await firstFrame(app, "/api/stream?view=recent&board=test");
+    expect(frame).toEqual({ ...z.record(z.string(), z.unknown()).parse(plain), waitingByBoard: { test: 0 } });
+  });
+
+  it("leaves frames without the parameter as they were", async () => {
+    const { app } = await setup();
+    const global = await firstFrame(app, "/api/stream");
+    const board = z.record(z.string(), z.unknown()).parse(await firstFrame(app, "/api/stream?board=test"));
+    expect(global).toEqual({ unassigned: [], envs: snap.envs, attention: {}, accounts: [], diagnostics: emptyDiagnostics() });
+    expect(Object.keys(board).sort()).toEqual(["accounts", "attention", "board", "diagnostics", "envs", "tasks", "unassigned"]);
+  });
+
+  it("GET /api/state?view=recent returns the stream's frame", async () => {
+    const { app } = await setup();
+    for (const query of ["view=recent", "view=recent&board=test"]) {
+      const state: unknown = await (await app.request(`/api/state?${query}`)).json();
+      expect(state).toEqual(await firstFrame(app, `/api/stream?${query}`));
+    }
+  });
+
+  it("reads the boards once per frame", async () => {
+    const { app, storage } = await setup();
+    const spy = vi.spyOn(storage, "getAllBoards");
+    for (const url of ["/api/state?view=recent", "/api/state?view=recent&board=test", "/api/state?board=test"]) {
+      spy.mockClear();
+      await app.request(url);
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
   });
 });

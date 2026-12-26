@@ -15,7 +15,7 @@ import { createStorage } from "../server/storage.ts";
 const snap: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [] };
 const poller: Poller = {
   getSnapshot: () => snap,
-  getAttention: () => ({}),
+  getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   onSnapshot: () => () => undefined,
   pollOnce: async () => undefined,
   refreshEnv: async () => undefined,

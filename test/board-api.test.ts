@@ -22,7 +22,7 @@ const snap: Snapshot = {
 };
 const poller: Poller = {
   getSnapshot: () => snap,
-  getAttention: () => ({}),
+  getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   onSnapshot: () => () => {},
   // eslint-disable-next-line @typescript-eslint/no-empty-function
