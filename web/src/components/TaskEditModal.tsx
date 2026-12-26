@@ -6,6 +6,7 @@ import { SpawnFields } from "./SpawnFields";
 import { TaskLogTab } from "./TaskLogTab";
 import type { SpawnRequestBody } from "../lib/api";
 import { useHoldLayout } from "../lib/layout-hold";
+import { TOUCH_TARGETS } from "../lib/touch-targets";
 import type { LaunchMode, SpawnEnvOption } from "../lib/use-spawn-form";
 import { useSpawnForm } from "../lib/use-spawn-form";
 
@@ -27,6 +28,11 @@ interface Props {
   // unsaved preset ahead of the board's own — never written to board.spawnPresets.
   readonly initialTab?: Tab | undefined;
   readonly extraPreset?: SpawnPreset | null | undefined;
+  readonly fullScreen?: boolean;
+  // True while closing would lose an edit.
+  readonly onDirtyChange?: (dirty: boolean) => void;
+  // True while a write or a start is in flight.
+  readonly onBusyChange?: (busy: boolean) => void;
 }
 
 // The description grows with its content instead of standing at a fixed 11 rows — an empty
@@ -36,11 +42,14 @@ const DESC_CHROME = 18; // py-2 + 1px borders
 const DESC_MIN_ROWS = 3;
 const DESC_MAX_ROWS = 12;
 
+const FULL_SCREEN = "fixed inset-x-0 top-0 h-[100dvh] flex z-50 bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] "
+  + `pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${TOUCH_TARGETS}`;
+
 export type Tab = "task" | "log" | "run";
 
 export function TaskEditModal({
   task, board, envs, onSave, onDelete, onSpawn, onOpenSession, boards, onMove, onClose,
-  initialTab, extraPreset,
+  initialTab, extraPreset, fullScreen = false, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
   useHoldLayout();
   const [tab, setTab] = useState<Tab>(initialTab ?? "task");
@@ -58,6 +67,8 @@ export function TaskEditModal({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [taskError, setTaskError] = useState<string | null>(null);
+  // What the server last accepted from this dialog; `opened` still drives the Save button.
+  const [saved, setSaved] = useState(task);
   const descRef = useRef<HTMLTextAreaElement>(null);
 
   // Spawn state lives HERE, not inside the fields, for two reasons: the submit button renders in this
@@ -72,7 +83,7 @@ export function TaskEditModal({
     defaultPresetId: extraPreset?.id ?? board.defaultSpawnPresetId,
     onSpawn,
     onSpawned: (link, mode) => {
-      onClose();
+      finish();
       if (mode === "open") onOpenSession(link.env, link.paneId, true, title.trim());
     },
   });
@@ -85,6 +96,30 @@ export function TaskEditModal({
     || status !== opened.status
     || priority !== opened.priority;
   const launching = saving || spawn.spawning;
+  const unsaved = title.trim() !== saved.title.trim()
+    || description !== saved.description
+    || status !== saved.status
+    || priority !== saved.priority;
+  const busy = saving || deleting || moving || spawn.spawning;
+
+  useEffect(() => {
+    if (!unsaved) return;
+    onDirtyChange?.(true);
+    return () => { onDirtyChange?.(false); };
+  }, [unsaved, onDirtyChange]);
+
+  useEffect(() => {
+    if (!busy) return;
+    onBusyChange?.(true);
+    return () => { onBusyChange?.(false); };
+  }, [busy, onBusyChange]);
+
+  // Lowers both flags first: a caller guarding dismissal must not block this one.
+  function finish(): void {
+    onDirtyChange?.(false);
+    onBusyChange?.(false);
+    onClose();
+  }
 
   useEffect(() => {
     // A save, delete or spawn in flight must not let a dismissal race its refusal — the same reason the
@@ -112,7 +147,9 @@ export function TaskEditModal({
     setTaskError(null);
     setSaving(true);
     try {
-      await onSave({ title: title.trim(), description, status, priority });
+      const patch = { title: title.trim(), description, status, priority };
+      await onSave(patch);
+      setSaved({ ...saved, ...patch });
       return true;
     } catch (err) {
       setTaskError(err instanceof Error ? err.message : String(err));
@@ -123,7 +160,7 @@ export function TaskEditModal({
   }
 
   async function handleSave(): Promise<void> {
-    if (await saveCard()) onClose();
+    if (await saveCard()) finish();
   }
 
   // The new session reads the card from the server, so an unsaved description would never reach it.
@@ -137,7 +174,7 @@ export function TaskEditModal({
     setDeleting(true);
     try {
       await onDelete();
-      onClose();
+      finish();
     } catch (err) {
       setTaskError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -150,7 +187,7 @@ export function TaskEditModal({
     setMoveError(null);
     try {
       await onMove(targetBoardId);
-      onClose(); // the task leaves the current board's view
+      finish(); // the task leaves the current board's view
     } catch (err) {
       setMoveError(err instanceof Error ? err.message : String(err));
       setTargetBoardId(board.id);
@@ -166,9 +203,9 @@ export function TaskEditModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true"
-      onClick={() => { if (!saving && !deleting && !spawn.spawning) onClose(); }}>
-      <div className="bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col" onClick={(e) => { e.stopPropagation(); }}>
+    <div className={fullScreen ? FULL_SCREEN : "fixed inset-0 bg-black/50 flex items-center justify-center z-50"} role="dialog" aria-modal="true"
+      onClick={() => { if (!fullScreen && !saving && !deleting && !spawn.spawning) onClose(); }}>
+      <div className={fullScreen ? "w-full min-h-0 flex flex-col" : "bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col"} onClick={(e) => { e.stopPropagation(); }}>
 
         <div className="flex flex-col gap-3 px-4 sm:px-6 pt-5 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-foreground font-semibold">Edit task</h2>
@@ -252,7 +289,7 @@ export function TaskEditModal({
           {tab === "run" && description.trim() === "" && (
             <p className="text-xs text-warning">The description is empty — the session will start without a task to read.</p>
           )}
-          <div className="flex justify-between items-center gap-3">
+          <div className={`flex justify-between items-center gap-3 ${fullScreen ? "flex-wrap" : ""}`}>
             {confirmDelete
               ? <div className="flex gap-2">
                   <span className="text-xs text-destructive self-center">Delete this task?</span>
@@ -265,7 +302,7 @@ export function TaskEditModal({
                 </div>
               : <button onClick={() => { setConfirmDelete(true); }} className="text-xs text-destructive hover:text-destructive/80">Delete task</button>
             }
-            <div className="flex gap-2 items-center">
+            <div className={`flex gap-2 items-center ${fullScreen ? "ml-auto" : ""}`}>
               {tab === "task" && !dirty && <span className="text-xs text-muted-foreground">no changes</span>}
               <button onClick={onClose} disabled={saving || deleting || spawn.spawning}
                 className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50">Cancel</button>
