@@ -16,6 +16,11 @@ export interface OpenSession {
 export type Layer =
   | { readonly kind: "session"; readonly session: OpenSession }
   | { readonly kind: "card"; readonly boardId: string; readonly taskId: string }
+  | {
+    readonly kind: "restore"; readonly boardId: string; readonly taskId: string; readonly env: string;
+    readonly paneId: string; readonly sessionId: string | null; readonly name: string; readonly title: string;
+  }
+  | { readonly kind: "boards" }
   | { readonly kind: "more" }
   | { readonly kind: "unassigned" | "health" | "usage" | "settings" };
 

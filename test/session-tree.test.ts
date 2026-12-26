@@ -140,3 +140,14 @@ describe("sessionItems — folding closed sessions", () => {
     expect(sessionItems(closed(FOLD_MIN_CLOSED + 3), false).every((i) => i.kind === "session")).toBe(true);
   });
 });
+
+describe("fold threshold", () => {
+  const ended = (paneId: string): TreeLink => ({ env: "e", paneId, sessionId: paneId, live: { detached: true, status: "unknown" } });
+
+  it("folds from the given count, and keeps the desktop default", () => {
+    const two = [ended("a"), ended("b")];
+    expect(sessionItems(two, true).map((i) => i.kind)).toEqual(["session", "session"]);
+    expect(sessionItems(two, true, 2).map((i) => i.kind)).toEqual(["folded"]);
+    expect(sessionItems([ended("a")], true, 2).map((i) => i.kind)).toEqual(["session"]);
+  });
+});

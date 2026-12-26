@@ -1,5 +1,5 @@
 import type { BoardFrame, BoardState, EnrichedTask, SpawnPreset } from "@shared/board-schema";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
 
 import { ClosedMoveQuestion } from "./ClosedMoveQuestion";
@@ -25,6 +25,7 @@ interface Props {
   readonly initialTab?: Tab | undefined;
   readonly extraPreset?: SpawnPreset | null | undefined;
   readonly fullScreen?: boolean;
+  readonly header?: ReactNode;
   readonly onDirtyChange?: (dirty: boolean) => void;
   readonly onBusyChange?: (busy: boolean) => void;
 }
@@ -32,7 +33,7 @@ interface Props {
 /** A card's editor plus the question a move into a closed column raises. Key it by task id. */
 export function CardDialog({
   task, board, tasks, boards, envs, onChanged, onMarkOptimistic, onClearOptimistic, onOpenSession,
-  onClose, initialTab, extraPreset, fullScreen = false, onDirtyChange, onBusyChange,
+  onClose, initialTab, extraPreset, fullScreen = false, header, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
   useHoldLayout();
   const actions = useCardActions({ board, tasks, onChanged, onMarkOptimistic, onClearOptimistic });
@@ -73,6 +74,7 @@ export function CardDialog({
           initialTab={initialTab}
           extraPreset={extraPreset}
           fullScreen={fullScreen}
+          header={header}
           {...(onDirtyChange === undefined ? {} : { onDirtyChange })}
           onBusyChange={editorBusy}
         />

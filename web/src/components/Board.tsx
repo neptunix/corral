@@ -8,7 +8,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { useDroppable } from "@dnd-kit/core";
-import type { BoardFrame as BoardType, BoardState, EnrichedTask, LiveSessionData, SpawnPreset } from "@shared/board-schema";
+import type { BoardFrame as BoardType, BoardState, EnrichedTask, SpawnPreset } from "@shared/board-schema";
 import { defaultColumnId } from "@shared/board-schema";
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
@@ -20,7 +20,8 @@ import { TaskCard } from "./TaskCard";
 import type { Tab } from "./TaskEditModal";
 import { api } from "../lib/api";
 import type { OptimisticState } from "../lib/optimistic";
-import { TONE_DOT, TONE_TEXT, isLiveLink, sessionLinkKey, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
+import { liveSessionsIn } from "../lib/session-live";
+import { TONE_DOT, TONE_TEXT, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
 import { useCardActions } from "../lib/use-card-actions";
 
 // Zod schemas for drag data (data.current is Record<string, any>). Only task/column drags remain —
@@ -34,20 +35,6 @@ const ColumnDropDataSchema = z.object({
   type: z.literal("column"),
   columnId: z.string(),
 });
-
-/**
- * The live sessions a column is holding — a detached link has ended and is not one of them, and two
- * links resolving to one session count once, as the card itself renders them.
- */
-function liveSessionsIn(tasks: readonly EnrichedTask[]): LiveSessionData[] {
-  const seen = new Set<string>();
-  return tasks.flatMap((t) => t.sessions).filter(isLiveLink).flatMap((s) => {
-    const key = sessionLinkKey(s);
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [s.live];
-  });
-}
 
 /**
  * How many sessions are alive inside a column, and how urgent the most urgent of them is.

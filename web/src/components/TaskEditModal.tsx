@@ -1,5 +1,5 @@
 import type { EnrichedTask, BoardFrame, Priority, SessionLink, SpawnPreset } from "@shared/board-schema";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { SpawnFields } from "./SpawnFields";
@@ -29,6 +29,8 @@ interface Props {
   readonly initialTab?: Tab | undefined;
   readonly extraPreset?: SpawnPreset | null | undefined;
   readonly fullScreen?: boolean;
+  // Full screen only; it takes over the top safe area.
+  readonly header?: ReactNode;
   // True while closing would lose an edit.
   readonly onDirtyChange?: (dirty: boolean) => void;
   // True while a write or a start is in flight.
@@ -42,14 +44,14 @@ const DESC_CHROME = 18; // py-2 + 1px borders
 const DESC_MIN_ROWS = 3;
 const DESC_MAX_ROWS = 12;
 
-const FULL_SCREEN = "fixed inset-x-0 top-0 h-[100dvh] flex z-50 bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] "
+const FULL_SCREEN = "fixed inset-x-0 top-0 h-[100dvh] flex z-50 bg-card pb-[env(safe-area-inset-bottom)] "
   + `pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${TOUCH_TARGETS}`;
 
 export type Tab = "task" | "log" | "run";
 
 export function TaskEditModal({
   task, board, envs, onSave, onDelete, onSpawn, onOpenSession, boards, onMove, onClose,
-  initialTab, extraPreset, fullScreen = false, onDirtyChange, onBusyChange,
+  initialTab, extraPreset, fullScreen = false, header, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
   useHoldLayout();
   const [tab, setTab] = useState<Tab>(initialTab ?? "task");
@@ -203,9 +205,10 @@ export function TaskEditModal({
   };
 
   return (
-    <div className={fullScreen ? FULL_SCREEN : "fixed inset-0 bg-black/50 flex items-center justify-center z-50"} role="dialog" aria-modal="true"
+    <div className={fullScreen ? `${FULL_SCREEN} ${header === undefined ? "pt-[env(safe-area-inset-top)]" : ""}` : "fixed inset-0 bg-black/50 flex items-center justify-center z-50"} role="dialog" aria-modal="true"
       onClick={() => { if (!fullScreen && !saving && !deleting && !spawn.spawning) onClose(); }}>
       <div className={fullScreen ? "w-full min-h-0 flex flex-col" : "bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col"} onClick={(e) => { e.stopPropagation(); }}>
+        {header}
 
         <div className="flex flex-col gap-3 px-4 sm:px-6 pt-5 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-foreground font-semibold">Edit task</h2>

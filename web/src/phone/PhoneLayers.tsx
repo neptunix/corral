@@ -1,10 +1,12 @@
 import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import type { JSX } from "react";
 
+import { BoardList } from "./BoardScreen";
+import { CardLayer } from "./CardLayer";
 import { MoreMenu } from "./MoreMenu";
 import { MoreScreens, type MoreScreen } from "./MoreScreens";
 import { PhoneHeader, StreamNotice } from "./PhoneHeader";
-import { CardScreen } from "./screens";
+import { RestoreLayer } from "./RestoreLayer";
 import type { PhoneData } from "./use-phone-data";
 import type { Layer, OpenSession, PhoneNav } from "./use-phone-nav";
 import { SessionModal } from "../components/SessionModal";
@@ -22,6 +24,8 @@ interface Props {
   readonly problems: number;
   readonly diagnostics: DiagnosticsSnapshot;
   readonly onDiagnostics: (s: DiagnosticsSnapshot) => void;
+  readonly board: string | null;
+  readonly onPickBoard: (boardId: string) => void;
 }
 
 function SessionLayer({ session, data, onClose }: {
@@ -42,26 +46,34 @@ function SessionLayer({ session, data, onClose }: {
   );
 }
 
-const layerKey = (layer: Layer, depth: number): string =>
-  layer.kind === "session" ? `${layer.session.env}:${layer.session.paneId}` : `${layer.kind}:${String(depth)}`;
+const layerKey = (layer: Layer, depth: number): string => {
+  if (layer.kind === "session") return `${layer.session.env}:${layer.session.paneId}`;
+  return `${layer.kind}:${String(depth)}:${"taskId" in layer ? layer.taskId : ""}`;
+};
 
-export function PhoneLayers({ nav, data, waiting, problems, diagnostics, onDiagnostics }: Props): JSX.Element {
+export function PhoneLayers({
+  nav, data, waiting, problems, diagnostics, onDiagnostics, board, onPickBoard,
+}: Props): JSX.Element {
   return (
     <>
       {nav.layers.map((layer, depth) => {
+        const key = layerKey(layer, depth);
         if (layer.kind === "session") {
-          return <SessionLayer key={layerKey(layer, depth)} session={layer.session} data={data} onClose={nav.pop} />;
+          return <SessionLayer key={key} session={layer.session} data={data} onClose={nav.pop} />;
         }
-        const board = layer.kind === "card" ? data.boardTasks(layer.boardId) : undefined;
-        const task = layer.kind === "card" ? board?.tasks.find((t) => t.id === layer.taskId) : undefined;
-        const title = layer.kind === "card" ? task?.title ?? "Card" : layer.kind === "more" ? "More" : TITLES[layer.kind];
+        if (layer.kind === "card") {
+          return <CardLayer key={key} boardId={layer.boardId} taskId={layer.taskId} data={data} nav={nav} />;
+        }
+        if (layer.kind === "restore") return <RestoreLayer key={key} layer={layer} data={data} nav={nav} />;
+        const title = layer.kind === "more" ? "More" : layer.kind === "boards" ? "Boards" : TITLES[layer.kind];
         return (
-          <section key={layerKey(layer, depth)}
+          <section key={key}
                    className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-foreground">
             <PhoneHeader title={title} onBack={nav.pop} />
             <StreamNotice streamDown={data.streamDown} />
-            {layer.kind === "card" ? <CardScreen task={task} gone={board?.current === true} stale={data.stale} />
-              : layer.kind === "more" ? <MoreMenu waiting={waiting} problems={problems} onOpen={nav.push} />
+            {layer.kind === "more" ? <MoreMenu waiting={waiting} problems={problems} onOpen={nav.push} />
+              : layer.kind === "boards" ? <BoardList boards={data.boards} waiting={data.waitingByBoard} current={board}
+                                                     onPick={(id) => { onPickBoard(id); nav.pop(); }} />
                 : <MoreScreens kind={layer.kind} data={data} diagnostics={diagnostics} onDiagnostics={onDiagnostics}
                                onPush={nav.push} onBack={nav.pop} />}
           </section>

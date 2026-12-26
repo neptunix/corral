@@ -90,18 +90,8 @@ export function usePhoneData(boardId: string | null): PhoneData {
   const [boards, setBoards] = useState<readonly BoardFrame[]>([]);
   const [boardsLoaded, setBoardsLoaded] = useState(false);
   const [boardsError, setBoardsError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (frame === null) return;
-    setDown(false);
-    const at = stamp();
-    const asked = boardRef.current;
-    setCache((c) => {
-      const next = absorb(c, frame, at);
-      // A board-less frame on a board stream means the board no longer exists.
-      return asked !== null && !("board" in frame) && frame.recent === undefined ? withBoard(next, asked, null, at) : next;
-    });
-  }, [frame, stamp]);
+  const boardsRef = useRef(boards);
+  boardsRef.current = boards;
 
   const loadBoards = useCallback((): void => {
     setBoardsLoaded(false);
@@ -111,6 +101,20 @@ export function usePhoneData(boardId: string | null): PhoneData {
       .catch((err: unknown) => { setBoardsError(err instanceof Error ? err.message : String(err)); })
       .finally(() => { setBoardsLoaded(true); });
   }, []);
+
+  useEffect(() => {
+    if (frame === null) return;
+    setDown(false);
+    const at = stamp();
+    const asked = boardRef.current;
+    // A board-less frame on a board stream means the board no longer exists.
+    const gone = asked !== null && !("board" in frame) && frame.recent === undefined ? asked : null;
+    setCache((c) => {
+      const next = absorb(c, frame, at);
+      return gone === null ? next : withBoard(next, gone, null, at);
+    });
+    if (gone !== null && boardsRef.current.some((b) => b.id === gone)) loadBoards();
+  }, [frame, stamp, loadBoards]);
 
   const seedRecent = useCallback((): void => {
     const at = stamp();

@@ -10,6 +10,7 @@ export interface MoreMarks {
 interface Props {
   readonly title: string;
   readonly onBack?: () => void;
+  readonly onTitle?: (() => void) | undefined;
   readonly more?: MoreMarks & { readonly onOpen: () => void };
 }
 
@@ -18,7 +19,7 @@ function moreLabel({ waiting, problems }: MoreMarks): string {
   return notes.length === 0 ? "More" : `More: ${notes.join(", ")}`;
 }
 
-export function PhoneHeader({ title, onBack, more }: Props): JSX.Element {
+export function PhoneHeader({ title, onBack, onTitle, more }: Props): JSX.Element {
   return (
     <header className="shrink-0 border-b border-border pt-[env(safe-area-inset-top)]">
       <div className="flex min-h-14 items-center gap-1 px-3">
@@ -27,7 +28,15 @@ export function PhoneHeader({ title, onBack, more }: Props): JSX.Element {
             <Icon><path d="M15 5l-7 7 7 7" /></Icon>
           </button>
         )}
-        <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-bold">{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-bold">
+          {onTitle === undefined ? title : (
+            <button type="button" onClick={onTitle} aria-haspopup="dialog"
+                    className="flex min-h-11 max-w-full items-center gap-1 text-left">
+              <span className="truncate">{title}</span>
+              <span aria-hidden>▾</span>
+            </button>
+          )}
+        </h1>
         {more !== undefined && (
           <button type="button" onClick={more.onOpen} className={BUTTON} aria-label={moreLabel(more)}>
             <Icon><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} /></Icon>

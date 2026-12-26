@@ -117,7 +117,7 @@ describe("phone frame", () => {
     await waitFor(() => { expect(screen.getByRole("button", { name: "no sessions" })).toBeTruthy(); });
     click("no sessions");
     expect(stream().url).toBe("/api/stream?view=recent&board=b1");
-    expect(screen.getByRole("heading", { name: "no sessions" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "no sessions" })).toBeTruthy();
   });
 
   it("shows a failed board list with a Retry that loads it", async () => {
@@ -180,9 +180,10 @@ describe("phone frame", () => {
     expect(main.getAttribute("data-stale")).toBe("false");
   });
 
-  it("stops showing a card that left its board", () => {
-    fakeBackend();
+  it("stops showing a card that left its board", async () => {
+    fakeBackend({ boards: [boardFrame("b1", "Kitchen")] });
     app();
+    await act(() => Promise.resolve());
     const t = { ...task("t1", "soup", [link("p1")]), description: "boil it" };
     emit(globalState({ recent: [card("b1", t)], waitingByBoard: {} }));
     click("soup");

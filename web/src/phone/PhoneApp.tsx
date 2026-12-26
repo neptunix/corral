@@ -2,10 +2,12 @@ import { computeRollup, emptyDiagnostics } from "@shared/diagnostics-schema";
 import { isWaiting } from "@shared/session-state";
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 
+import { BoardScreen } from "./BoardScreen";
 import { BottomBar } from "./BottomBar";
 import { PhoneHeader, StreamNotice } from "./PhoneHeader";
 import { PhoneLayers } from "./PhoneLayers";
-import { BoardScreen, NewScreen, RecentScreen, STALE } from "./screens";
+import { RecentScreen } from "./RecentScreen";
+import { NewScreen, STALE } from "./screens";
 import { usePhoneData } from "./use-phone-data";
 import { usePhoneNav, type Layer, type PhoneScreen } from "./use-phone-nav";
 import { FinishedKeysContext } from "../components/AttentionMarks";
@@ -22,11 +24,13 @@ function streamBoard(layers: readonly Layer[], shown: string | null): string | n
 
 export function PhoneApp(): JSX.Element {
   const nav = usePhoneNav();
-  const [firstBoardId, setFirstBoardId] = useState<string | null>(null);
-  const shownBoard = nav.screen === "board" ? firstBoardId : null;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [boardId, setBoardId] = useState<string | null>(null);
+  const shownBoard = nav.screen === "board" ? boardId : null;
   const data = usePhoneData(streamBoard(nav.layers, shownBoard));
-  const first = data.boards[0]?.id ?? null;
-  if (first !== firstBoardId) setFirstBoardId(first);
+  // A chosen board deleted elsewhere gives way to the first one.
+  const next = data.boards.find((b) => b.id === chosen)?.id ?? data.boards[0]?.id ?? null;
+  if (next !== boardId) setBoardId(next);
 
   const [held, setHeld] = useState(emptyDiagnostics);
   const incoming = data.global?.diagnostics ?? null;
@@ -52,13 +56,14 @@ export function PhoneApp(): JSX.Element {
     next.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
-  const boardLabel = data.boards.find((b) => b.id === shownBoard)?.label ?? "Board";
+  const boardLabel = data.boardState?.board.label ?? data.boards.find((b) => b.id === shownBoard)?.label ?? "Board";
+  const openBoards = shownBoard === null ? undefined : (): void => { data.refresh(); nav.push({ kind: "boards" }); };
   const title = { recent: "Recent", board: boardLabel, new: "New session" }[nav.screen];
 
   return (
     <FinishedKeysContext.Provider value={finished}>
       <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
-        <PhoneHeader title={title} more={{
+        <PhoneHeader title={title} onTitle={nav.screen === "board" ? openBoards : undefined} more={{
           waiting: unassignedWaiting > 0,
           problems: problems > 0,
           onOpen: () => { nav.push({ kind: "more" }); },
@@ -66,13 +71,14 @@ export function PhoneApp(): JSX.Element {
         <StreamNotice streamDown={data.streamDown} />
         <main ref={scrollRef} data-stale={nav.screen !== "new" && data.stale}
               className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden ${STALE}`}>
-          {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} />
+          {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} onNew={() => { nav.go("new"); }} />
             : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} />
               : <NewScreen />}
         </main>
         <BottomBar screen={nav.screen} waiting={waiting} onSelect={select} />
         <PhoneLayers nav={nav} data={data} waiting={unassignedWaiting} problems={problems}
-                     diagnostics={held} onDiagnostics={setHeld} />
+                     diagnostics={held} onDiagnostics={setHeld}
+                     board={boardId} onPickBoard={setChosen} />
       </div>
     </FinishedKeysContext.Provider>
   );

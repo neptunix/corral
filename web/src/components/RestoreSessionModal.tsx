@@ -2,6 +2,7 @@ import type { JSX } from "react";
 import { useEffect, useState } from "react";
 
 import { relativeTime } from "../lib/time";
+import { TOUCH_TARGETS } from "../lib/touch-targets";
 
 interface Props {
   readonly name: string;
@@ -11,12 +12,13 @@ interface Props {
   // A returned promise keeps the dialog open until it settles.
   readonly onRestore: () => unknown;
   readonly onClose: () => void;
+  readonly touch?: boolean;
 }
 
 // Shown when a DETACHED session row is clicked, instead of attaching to the dead pane (that path
 // printed `agent target <pane> not found`). Confirms a `claude --resume` when the session id is
 // known; otherwise explains why it can't be restored.
-export function RestoreSessionModal({ name, sessionId, lastActive, resumable, onRestore, onClose }: Props): JSX.Element {
+export function RestoreSessionModal({ name, sessionId, lastActive, resumable, onRestore, onClose, touch = false }: Props): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,7 +51,7 @@ export function RestoreSessionModal({ name, sessionId, lastActive, resumable, on
     // Rendered from inside the draggable TaskCard: stop pointerdown (else a drag starts) and click (else
     // it bubbles to the card's open handler) at the overlay before they reach the card.
     <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+      className={`fixed inset-0 bg-black/50 flex items-center justify-center z-50 ${touch ? `break-words ${TOUCH_TARGETS}` : ""}`}
       onPointerDown={(e) => { e.stopPropagation(); }}
       onClick={(e) => { e.stopPropagation(); if (!busy) onClose(); }}
     >
