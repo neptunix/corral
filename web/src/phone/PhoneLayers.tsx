@@ -69,7 +69,7 @@ export function PhoneLayers({
           return <SessionLayer key={key} session={layer.session} data={data} onClose={nav.pop} />;
         }
         if (layer.kind === "card") {
-          return <CardLayer key={key} boardId={layer.boardId} taskId={layer.taskId} data={data} nav={nav} />;
+          return <CardLayer key={key} layer={layer} data={data} nav={nav} />;
         }
         if (layer.kind === "starting") return <StartingHold key={key} />;
         if (layer.kind === "restore") return <RestoreLayer key={key} layer={layer} data={data} nav={nav} />;

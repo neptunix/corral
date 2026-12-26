@@ -37,6 +37,8 @@ export interface PhoneNav {
   /** Keeps the history entry, so it needs no user gesture. */
   readonly replaceTop: (layer: Layer) => void;
   readonly drop: (kind: Layer["kind"]) => void;
+  /** Closes this very layer, wherever it sits; a closed one is ignored. Asks no guard. */
+  readonly remove: (layer: Layer) => void;
   /** Guards the top layer only; returning false refuses Back. */
   readonly setGuard: (guard: (() => boolean) | null) => void;
 }
@@ -66,6 +68,8 @@ export function usePhoneNav(): PhoneNav {
   const guardRef = useRef<{ readonly allow: () => boolean; readonly depth: number } | null>(null);
   const moveRef = useRef<Move | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The target of a traversal given up on, whose popstate may still arrive.
+  const expiredRef = useRef<number | null>(null);
   const popped = useRef(false);
   const mounted = useRef(false);
   const attached = useRef(false);
@@ -91,6 +95,7 @@ export function usePhoneNav(): PhoneNav {
     moveRef.current = move;
     timer.current = setTimeout(() => {
       moveRef.current = null;
+      expiredRef.current = move.to;
       if (!attached.current) return;
       // A lost traversal back is retried only for a new target, so it cannot loop.
       if (move.forward || layersRef.current.length !== move.to) follow();
@@ -101,9 +106,14 @@ export function usePhoneNav(): PhoneNav {
   useEffect(() => {
     function onPop(e: PopStateEvent): void {
       const move = moveRef.current;
+      const landed = depthOf(e.state);
+      if (landed === expiredRef.current && move?.to !== landed) {
+        expiredRef.current = null;
+        if (move === null) converge();
+        return;
+      }
       moveRef.current = null;
       clearTimeout(timer.current);
-      const landed = depthOf(e.state);
       // Shallower than anything we asked for: the user's Back.
       if ((move === null || landed < move.to) && landed < layersRef.current.length) {
         const guard = guardRef.current;
@@ -162,5 +172,15 @@ export function usePhoneNav(): PhoneNav {
     if (layersRef.current.some((l) => l.kind === kind)) change(layersRef.current.filter((l) => l.kind !== kind));
   }, [change]);
 
-  return { screen, layers, go, push, pop, top, replaceTop, drop, setGuard };
+  const remove = useCallback((layer: Layer): void => {
+    const at = layersRef.current.indexOf(layer);
+    if (at === -1) return;
+    const guard = guardRef.current;
+    if (guard !== null && guard.depth > at) {
+      guardRef.current = guard.depth === at + 1 ? null : { ...guard, depth: guard.depth - 1 };
+    }
+    change(layersRef.current.filter((_, i) => i !== at));
+  }, [change]);
+
+  return { screen, layers, go, push, pop, top, replaceTop, drop, remove, setGuard };
 }

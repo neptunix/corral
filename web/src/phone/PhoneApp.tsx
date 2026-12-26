@@ -1,6 +1,6 @@
 import { computeRollup, emptyDiagnostics } from "@shared/diagnostics-schema";
 import { isWaiting } from "@shared/session-state";
-import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 
 import { BoardScreen } from "./BoardScreen";
 import { BottomBar } from "./BottomBar";
@@ -55,6 +55,19 @@ export function PhoneApp(): JSX.Element {
   const viewport = useVisualViewport(nav.screen === "new");
 
   const scrollRef = useRef<HTMLElement>(null);
+  // One scroller serves every screen, so each keeps its own position.
+  const positions = useRef<Partial<Record<PhoneScreen, number>>>({});
+  const boardView = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current !== null) scrollRef.current.scrollTop = positions.current[nav.screen] ?? 0;
+  }, [nav.screen]);
+  const onBoardView = useCallback((view: string): void => {
+    if (boardView.current !== null && boardView.current !== view) {
+      positions.current.board = 0;
+      if (scrollRef.current !== null) scrollRef.current.scrollTop = 0;
+    }
+    boardView.current = view;
+  }, []);
   const lastScrolled = useRef<Element | null>(null);
   const select = (screen: PhoneScreen): void => {
     if (screen !== "recent" || nav.screen !== "recent") {
@@ -85,10 +98,11 @@ export function PhoneApp(): JSX.Element {
           onOpen: () => { nav.push({ kind: "more" }); },
         }} />
         <StreamNotice streamDown={data.streamDown} />
-        <main ref={scrollRef} data-stale={nav.screen !== "new" && data.stale}
+        <main ref={scrollRef} onScroll={(e) => { positions.current[nav.screen] = e.currentTarget.scrollTop; }}
+              data-stale={nav.screen !== "new" && data.stale}
               className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden ${STALE}`}>
           {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} onNew={() => { select("new"); }} />
-            : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} />
+            : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} onView={onBoardView} />
               : <NewScreen data={data} session={session} viewed={boardId} onPush={nav.push} />}
         </main>
         <BottomBar screen={nav.screen} waiting={waiting} onSelect={select} />

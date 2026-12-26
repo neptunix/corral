@@ -84,14 +84,12 @@ function toItems<T extends TreeLink>(siblings: readonly Node<T>[], depth: number
   return items;
 }
 
-/** `fold` asks to fold; it applies only once the card holds `minClosed` closed sessions. */
-export function sessionItems<T extends TreeLink>(
-  links: readonly T[], fold: boolean, minClosed = FOLD_MIN_CLOSED,
-): SessionItem<T>[] {
-  const folding = fold && foldable(links, minClosed);
+/** `fold` asks to fold; it applies only once the card holds FOLD_MIN_CLOSED closed sessions. */
+export function sessionItems<T extends TreeLink>(links: readonly T[], fold: boolean): SessionItem<T>[] {
+  const folding = fold && foldable(links);
   return toItems(buildForest(links), 0, folding);
 }
 
-export function foldable(links: readonly TreeLink[], minClosed = FOLD_MIN_CLOSED): boolean {
-  return links.filter(isClosed).length >= minClosed;
+export function foldable(links: readonly TreeLink[]): boolean {
+  return links.filter(isClosed).length >= FOLD_MIN_CLOSED;
 }

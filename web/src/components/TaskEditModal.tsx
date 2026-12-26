@@ -138,11 +138,11 @@ export function TaskEditModal({
     // A save, delete or spawn in flight must not let a dismissal race its refusal — the same reason the
     // overlay click and Cancel button below are guarded.
     function onKey(e: KeyboardEvent): void {
-      if (e.key === "Escape" && !saving && !deleting && !spawn.spawning) onClose();
+      if (e.key === "Escape" && !saving && !deleting && !moving && !spawn.spawning) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); };
-  }, [onClose, saving, deleting, spawn.spawning]);
+  }, [onClose, saving, deleting, moving, spawn.spawning]);
 
   // Runs on tab change too: a textarea inside a just-mounted pane has to be measured after it is laid out.
   useLayoutEffect(() => {
@@ -218,7 +218,7 @@ export function TaskEditModal({
   return (
     <div className={fullScreen ? `${FULL_SCREEN} ${header === undefined ? "pt-[env(safe-area-inset-top)]" : ""}` : "fixed inset-0 bg-black/50 flex items-center justify-center z-50"} role="dialog" aria-modal="true"
       style={overlayStyle(viewport)}
-      onClick={() => { if (!fullScreen && !saving && !deleting && !spawn.spawning) onClose(); }}>
+      onClick={() => { if (!fullScreen && !saving && !deleting && !moving && !spawn.spawning) onClose(); }}>
       <div className={fullScreen ? "w-full min-h-0 flex flex-col" : "bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col"} onClick={(e) => { e.stopPropagation(); }}>
         {header}
 
@@ -319,7 +319,7 @@ export function TaskEditModal({
             }
             <div className={`flex gap-2 items-center ${fullScreen ? "ml-auto" : ""}`}>
               {tab === "task" && !dirty && <span className="text-xs text-muted-foreground">no changes</span>}
-              <button onClick={onClose} disabled={saving || deleting || spawn.spawning}
+              <button onClick={onClose} disabled={saving || deleting || moving || spawn.spawning}
                 className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50">Cancel</button>
               {/* The log is append-only and written elsewhere: no action button on its tab. */}
               {tab === "task" && (

@@ -194,4 +194,23 @@ describe("usePhoneNav", () => {
     await waitFor(() => { expect(window.history.state).toBeNull(); });
     expect(go.mock.calls).toEqual([[-2]]);
   });
+
+  it("takes a popstate that arrives after its timeout as its own, once", () => {
+    const { result } = nav();
+    vi.useFakeTimers();
+    act(() => { result.current.push(card); });
+    vi.spyOn(window.history, "go").mockImplementation(() => undefined);
+    act(() => { result.current.pop(); });
+    act(() => { vi.advanceTimersByTime(5_000); });
+    act(() => { result.current.push({ kind: "more" }); });
+    const late = () => { act(() => {
+      window.history.replaceState(null, "");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+    }); };
+    late();
+    expect(kinds(result)).toEqual(["more"]);
+    expect(window.history.state).toEqual({ corralDepth: 1 });
+    late();
+    expect(kinds(result)).toEqual([]);
+  });
 });

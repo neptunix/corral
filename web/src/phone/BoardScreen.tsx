@@ -1,6 +1,6 @@
 import { defaultColumnId, type BoardFrame, type EnrichedTask } from "@shared/board-schema";
 import type { AttentionMap } from "@shared/schema";
-import { useState, type JSX } from "react";
+import { useLayoutEffect, useRef, useState, type JSX } from "react";
 
 import { PhoneCard } from "./PhoneCard";
 import type { PhoneData } from "./use-phone-data";
@@ -8,7 +8,7 @@ import type { Layer } from "./use-phone-nav";
 import { pickColumn, readColumn, rememberColumn } from "../lib/column-pick";
 import { PRIORITY_LABEL, PRIORITY_STYLE } from "../lib/priority";
 import { liveSessionsIn } from "../lib/session-live";
-import { TONE_DOT, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
+import { TONE_DOT, isLiveLink, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
 
 const NOTE = "p-4 text-muted-foreground";
 
@@ -17,7 +17,7 @@ function activityAt(task: EnrichedTask, attention: AttentionMap): number {
   return Math.max(
     task.lastLogAtMs ?? 0,
     task.updatedAt * 1000,
-    ...task.sessions.map((s) => attention[`${s.env}:${s.paneId}`]?.since ?? 0),
+    ...task.sessions.filter(isLiveLink).map((s) => attention[`${s.env}:${s.paneId}`]?.since ?? 0),
   );
 }
 
@@ -46,10 +46,23 @@ interface Props {
   readonly data: PhoneData;
   readonly boardId: string | null;
   readonly onPush: (layer: Layer) => void;
+  /** Names the board and column on screen. */
+  readonly onView: (view: string) => void;
 }
 
-export function BoardScreen({ data, boardId, onPush }: Props): JSX.Element {
+export function BoardScreen({ data, boardId, onPush, onView }: Props): JSX.Element {
   const [picked, setPicked] = useState<{ readonly boardId: string; readonly columnId: string } | null>(null);
+  const columnId = boardId === null || data.boardState === null ? null
+    : pickColumn(data.boardState.board.columns, picked?.boardId === boardId ? picked.columnId : readColumn(boardId));
+  const view = boardId === null || columnId === null ? null : `${boardId}/${columnId}`;
+  useLayoutEffect(() => { if (view !== null) onView(view); }, [view, onView]);
+  const chips = useRef<HTMLDivElement>(null);
+  const openedBoard = view === null ? null : boardId;
+  useLayoutEffect(() => {
+    const row = chips.current;
+    const chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row !== null && chip) row.scrollLeft = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
+  }, [openedBoard]);
 
   if (data.boardsError !== null && boardId === null) {
     return (
@@ -64,7 +77,6 @@ export function BoardScreen({ data, boardId, onPush }: Props): JSX.Element {
   if (data.boardState === null) return <p className={NOTE}>Loading…</p>;
 
   const { board, tasks } = data.boardState;
-  const columnId = pickColumn(board.columns, picked?.boardId === boardId ? picked.columnId : readColumn(boardId));
   if (columnId === null) return <p className={NOTE}>This board has no columns</p>;
 
   // As on the desktop: a task with an unknown status sits in the default column.
@@ -76,7 +88,7 @@ export function BoardScreen({ data, boardId, onPush }: Props): JSX.Element {
 
   return (
     <>
-      <div role="group" aria-label="Columns"
+      <div ref={chips} role="group" aria-label="Columns"
            className="sticky top-0 z-10 flex gap-2 overflow-x-auto border-b border-border bg-background px-3 py-2">
         {board.columns.map((c) => (
           <ColumnChip key={c.id} label={c.label} tasks={tasksIn(c.id)} selected={c.id === columnId}

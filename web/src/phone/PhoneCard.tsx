@@ -4,11 +4,14 @@ import { useId, useState, type JSX, type ReactNode } from "react";
 
 import { SessionRow } from "./SessionRow";
 import type { Layer } from "./use-phone-nav";
-import { isLiveLink, sessionLinkKey, sessionStateTone } from "../lib/session-state";
-import { sessionItems, type SessionItem } from "../lib/session-tree";
+import { CLOSING_STATUS } from "../lib/optimistic";
+import { isLiveLink, sessionLinkKey, sessionStateTone, uniqueLinks } from "../lib/session-state";
 import { ageLabel } from "../lib/time";
 
 const MIN_CLOSED = 2;
+
+// A close still in flight keeps its own row.
+const isFoldable = (s: EnrichedSessionLink): boolean => s.live?.detached === true && s.live.status !== CLOSING_STATUS;
 
 interface Props {
   readonly boardId: string;
@@ -22,9 +25,9 @@ interface Props {
 
 export function PhoneCard({ boardId, task, meta, atMs, envs, onPush }: Props): JSX.Element {
   const [unfolded, setUnfolded] = useState(false);
-  const describedBy = useId();
-  // A spawn/attach race can persist two links to one session.
-  const links = [...new Map(task.sessions.map((s) => [sessionLinkKey(s), s])).values()];
+  const metaId = useId();
+  const ageId = useId();
+  const links = uniqueLinks(task.sessions);
   const live = links.filter(isLiveLink);
   const waiting = live.some((s) => isWaiting(s.live));
   const working = live.some((s) => envs[s.env]?.reachable === true && sessionStateTone(s.live) === "working");
@@ -37,36 +40,35 @@ export function PhoneCard({ boardId, task, meta, atMs, envs, onPush }: Props): J
       : { kind: "restore", ...at, name: s.name });
   };
 
-  const rows = (items: readonly SessionItem<EnrichedSessionLink>[]): JSX.Element[] => items.map((item) => {
-    if (item.kind === "folded") {
-      return (
-        <button key="folded" type="button" onClick={() => { setUnfolded(true); }}
-                className="min-h-11 w-full border-t border-border/60 text-left text-xs text-muted-foreground">
-          {item.links.length} closed
-        </button>
-      );
-    }
-    return (
-      <div key={sessionLinkKey(item.link)} className="border-t border-border/60">
-        <SessionRow link={item.link} onOpen={() => { open(item.link); }} />
-        {item.children.length > 0 && <div className="ml-1 border-l border-border pl-3">{rows(item.children)}</div>}
-      </div>
-    );
-  });
+  const closed = links.filter(isFoldable);
+  const folded = !unfolded && closed.length >= MIN_CLOSED;
+  const rows = [...links.filter((s) => !isFoldable(s)), ...(folded ? [] : closed)];
 
   return (
     <li data-waiting={waiting}
         className="min-w-0 rounded-xl border border-border bg-card px-4 py-2 data-[waiting=true]:border-destructive">
-      <button type="button" aria-label={title} aria-describedby={describedBy}
-              onClick={() => { onPush({ kind: "card", boardId, taskId: task.id }); }}
-              className="flex min-h-11 w-full min-w-0 items-start gap-3 py-1 text-left">
-        <span className="min-w-0 flex-1">
-          <h2 className="font-semibold [overflow-wrap:anywhere]">{title}</h2>
-          <span id={describedBy} className="block truncate text-xs text-muted-foreground">{meta}</span>
-        </span>
-        <span className="shrink-0 text-xs text-muted-foreground">{working ? "now" : ageLabel(atMs)}</span>
-      </button>
-      {rows(sessionItems(links, !unfolded, MIN_CLOSED))}
+      <h2>
+        <button type="button" aria-label={title} aria-describedby={`${metaId} ${ageId}`}
+                onClick={() => { onPush({ kind: "card", boardId, taskId: task.id }); }}
+                className="flex min-h-11 w-full min-w-0 items-start gap-3 py-1 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold [overflow-wrap:anywhere]">{title}</span>
+            <span id={metaId} className="block truncate text-xs text-muted-foreground">{meta}</span>
+          </span>
+          <span id={ageId} className="shrink-0 text-xs text-muted-foreground">{working ? "now" : ageLabel(atMs)}</span>
+        </button>
+      </h2>
+      {rows.map((s) => (
+        <div key={sessionLinkKey(s)} className="border-t border-border/60">
+          <SessionRow link={s} onOpen={() => { open(s); }} />
+        </div>
+      ))}
+      {folded && (
+        <button type="button" onClick={() => { setUnfolded(true); }}
+                className="min-h-11 w-full border-t border-border/60 text-left text-xs text-muted-foreground">
+          {closed.length} closed
+        </button>
+      )}
     </li>
   );
 }

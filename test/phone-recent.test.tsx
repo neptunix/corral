@@ -62,7 +62,8 @@ describe("Recent", () => {
       { ...card("b1", task("t2", "busy second", [link("p2", "working")])), activityAtMs: 60 * 60_000 },
     ]);
     const items = screen.getAllByRole("listitem");
-    expect(items.map((i) => within(i).getByRole("heading").textContent)).toEqual(["old first", "busy second"]);
+    expect(items[0]!.querySelector("h2 button")?.getAttribute("aria-label")).toBe("old first");
+    expect(items[1]!.querySelector("h2 button")?.getAttribute("aria-label")).toBe("busy second");
     expect(within(items[0]!).getByText("12m")).toBeTruthy();
     expect(within(items[1]!).getByText("now")).toBeTruthy();
   });
@@ -105,6 +106,66 @@ describe("Recent", () => {
     expect(screen.queryByText("2 closed")).toBeNull();
   });
 
+  it("puts the title button in the heading and reads out the age", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(100 * 60_000);
+    fakeBackend();
+    app();
+    show([{ ...card("b1", task("t1", "soup", [link("p1")])), activityAtMs: 88 * 60_000 }]);
+    const title = screen.getByRole("button", { name: "soup" });
+    expect(title.closest("h2")).not.toBeNull();
+    const said = (title.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
+    expect(said).toEqual(["label-b1", "12m"]);
+  });
+
+  it("folds closed sessions of any lineage and lists live ones flat", () => {
+    fakeBackend();
+    app();
+    const child = { ...link("p2"), spawnedBy: { sessionId: "sid-p1", env: "laptop", paneId: "p1" } };
+    const closedChild = { ...closed("p3"), spawnedBy: { sessionId: "sid-p1", env: "laptop", paneId: "p1" } };
+    show([card("b1", task("t1", "soup", [link("p1"), closedChild, child, closed("p4")]))]);
+    const rows = () => screen.getAllByRole("button", { name: /^name-/ }).map((b) => b.getAttribute("aria-label"));
+    expect(rows()).toEqual(["name-p1", "name-p2"]);
+    expect(screen.getByRole("button", { name: "name-p2" }).closest(".border-l")).toBeNull();
+    click("2 closed");
+    expect(rows()).toEqual(["name-p1", "name-p2", "name-p3", "name-p4"]);
+  });
+
+  it("shows one row for two links to one session, keeping the first", () => {
+    fakeBackend();
+    app();
+    const twin = { ...link("p1"), name: "second copy" };
+    show([card("b1", task("t1", "soup", [link("p1"), twin]))]);
+    expect(screen.getByRole("button", { name: "name-p1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "second copy" })).toBeNull();
+  });
+
+  it("stays unfolded when a new frame arrives", () => {
+    fakeBackend();
+    app();
+    const two = [card("b1", task("t1", "soup", [closed("p2"), closed("p3")]))];
+    show(two);
+    click("2 closed");
+    show(two);
+    expect(screen.getByRole("button", { name: "name-p3" })).toBeTruthy();
+  });
+
+  it("keeps a scroll position per screen", () => {
+    fakeBackend();
+    app();
+    show([card("b1", task("t1", "soup", [link("p1")]))]);
+    const main = screen.getByRole("main");
+    let top = 0;
+    Object.defineProperty(main, "scrollTop", { get: () => top, set: (v: number) => { top = v; } });
+    main.scrollTop = 120;
+    fireEvent.scroll(main);
+    const bar = within(screen.getByRole("navigation", { name: "Sections" }));
+    fireEvent.click(bar.getByRole("button", { name: /Board/ }));
+    expect(top).toBe(0);
+    fireEvent.click(bar.getByRole("button", { name: /Recent/ }));
+    expect(top).toBe(120);
+  });
+
   it("opens a live row as a terminal on the card's board", () => {
     fakeBackend();
     app();
@@ -140,7 +201,7 @@ const RESUMED: SessionLink = {
 };
 
 function openRestore(): void {
-  fakeBackend();
+  fakeBackend({ states: { b1: boardState("b1", "Kitchen", [task("t1", "soup", [closed("p1")])]) } });
   app();
   show([card("b1", task("t1", "soup", [closed("p1")]))]);
   click("name-p1");
@@ -153,6 +214,7 @@ describe("Restore on a phone", () => {
     const resume = vi.spyOn(api.tasks, "resume").mockReturnValue(new Promise((r) => { finish = r; }));
     openRestore();
     click("Restore");
+    await waitFor(() => { expect(resume).toHaveBeenCalled(); });
     expect(resume).toHaveBeenCalledWith("b1", "t1", "laptop", "p1", "sid-p1");
     await back();
     expect(screen.getByRole("button", { name: "Restoring…" })).toBeTruthy();

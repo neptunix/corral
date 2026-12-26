@@ -1,4 +1,4 @@
-import type { BoardFrame, BoardState, EnrichedTask, SpawnPreset } from "@shared/board-schema";
+import type { BoardFrame, BoardState, EnrichedTask, SessionLink, SpawnPreset } from "@shared/board-schema";
 import type { JSX, ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
 
@@ -20,6 +20,8 @@ interface Props {
   readonly onMarkOptimistic: (key: string, state: OptimisticState) => void;
   readonly onClearOptimistic: (key: string) => void;
   readonly onOpenSession: (env: string, paneId: string, awaitAgent?: boolean, title?: string) => void;
+  // The spawn reply, before `onOpenSession` for it.
+  readonly onSpawned?: (link: SessionLink) => void;
   // Fires only once nothing in the dialog is left to answer.
   readonly onClose: () => void;
   readonly initialTab?: Tab | undefined;
@@ -33,7 +35,7 @@ interface Props {
 /** A card's editor plus the question a move into a closed column raises. Key it by task id. */
 export function CardDialog({
   task, board, tasks, boards, envs, onChanged, onMarkOptimistic, onClearOptimistic, onOpenSession,
-  onClose, initialTab, extraPreset, fullScreen = false, header, onDirtyChange, onBusyChange,
+  onSpawned, onClose, initialTab, extraPreset, fullScreen = false, header, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
   useHoldLayout();
   const actions = useCardActions({ board, tasks, onChanged, onMarkOptimistic, onClearOptimistic });
@@ -60,10 +62,12 @@ export function CardDialog({
           task={tasks.find((t) => t.id === opened.id) ?? opened}
           board={board}
           envs={Object.entries(envs).map(([id, e]) => ({ id, label: e.label ?? id, reachable: e.reachable }))}
-          onSave={(patch) => actions.save(opened, patch)}
+          // Reset, so a second move to the same column is news again.
+          onSave={(patch) => { setMovedTo(null); return actions.save(opened, patch); }}
           onDelete={() => actions.remove(opened)}
           onSpawn={async (body) => {
             const link = await api.tasks.spawn(board.id, opened.id, body);
+            onSpawned?.(link);
             onChanged();
             return link;
           }}

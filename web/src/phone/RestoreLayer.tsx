@@ -1,3 +1,4 @@
+import { BoardStateSchema } from "@shared/board-schema";
 import { useEffect, useRef, useState, type JSX } from "react";
 
 import type { PhoneData } from "./use-phone-data";
@@ -5,6 +6,7 @@ import type { Layer, OpenSession, PhoneNav } from "./use-phone-nav";
 import { RestoreSessionModal } from "../components/RestoreSessionModal";
 import { api } from "../lib/api";
 import { useHoldLayout } from "../lib/layout-hold";
+import { isLiveLink } from "../lib/session-state";
 
 interface Props {
   readonly layer: Extract<Layer, { readonly kind: "restore" }>;
@@ -35,16 +37,31 @@ export function RestoreLayer({ layer, data, nav }: Props): JSX.Element {
     return () => { setGuard(null); };
   }, [setGuard]);
 
+  // Read afresh: a lost reply or another screen may have restored it already.
+  async function findLive(): Promise<OpenSession | null> {
+    const state = BoardStateSchema.safeParse(await api.state(boardId));
+    if (!state.success) throw new Error("The board could not be read");
+    for (const task of state.data.tasks) {
+      const link = task.sessions.find((s) => s.sessionId === sessionId && isLiveLink(s));
+      if (link !== undefined) {
+        return { env: link.env, paneId: link.paneId, sessionId, boardId, taskId: task.id, title: task.title, awaitAgent: false };
+      }
+    }
+    return null;
+  }
+
+  async function resume(): Promise<OpenSession> {
+    const link = await api.tasks.resume(boardId, taskId, env, paneId, sessionId);
+    return { env: link.env, paneId: link.paneId, sessionId: link.sessionId, boardId, taskId, title, awaitAgent: true };
+  }
+
   async function restore(): Promise<void> {
     busy.current = true;
     try {
-      const link = await api.tasks.resume(boardId, taskId, env, paneId, sessionId);
-      restored.current = {
-        env: link.env, paneId: link.paneId, sessionId: link.sessionId, boardId, taskId, title, awaitAgent: true,
-      };
-      data.refresh();
+      restored.current = await findLive() ?? await resume();
     } finally {
       busy.current = false;
+      data.refresh();
     }
   }
 

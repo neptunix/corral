@@ -178,6 +178,27 @@ describe("CardDialog — a status held for the question", () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   });
 
+  it("is clean again after a second held move to the same column", async () => {
+    const { onDirtyChange } = await failedLaunchWithMove();
+    const answer = async (): Promise<void> => {
+      fireEvent.click(await screen.findByRole("button", { name: "Move only" }));
+      await waitFor(() => { expect(screen.queryByText("Move to Done?")).toBeNull(); });
+    };
+    const column = (from: string, to: string): void => {
+      fireEvent.click(screen.getByRole("tab", { name: "Task" }));
+      fireEvent.change(screen.getByDisplayValue(from), { target: { value: to } });
+    };
+    await answer();
+    column("Done", "c1");
+    retitle();
+    await launch();
+    await waitFor(() => { expect(onDirtyChange).toHaveBeenLastCalledWith(false); });
+    column("To do", "cdone");
+    await launch();
+    await answer();
+    await waitFor(() => { expect(onDirtyChange).toHaveBeenLastCalledWith(false); });
+  });
+
   it("is clean once the held move is written", async () => {
     const { onDirtyChange, onClose } = await failedLaunchWithMove();
     fireEvent.click(screen.getByRole("button", { name: "Move only" }));

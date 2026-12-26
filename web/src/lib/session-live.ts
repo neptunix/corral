@@ -1,17 +1,11 @@
 import type { EnrichedTask, GlobalState, LiveSessionData } from "@shared/board-schema";
 import type { RecapSource, RecapStatus, RegistryStatus, StatuslineData } from "@shared/schema";
 
-import { isLiveLink, sessionLinkKey } from "./session-state";
+import { isLiveLink, uniqueLinks } from "./session-state";
 
-// Counted once per link key, as a card renders them.
+// Counted once per session, as a card renders them.
 export function liveSessionsIn(tasks: readonly EnrichedTask[]): LiveSessionData[] {
-  const seen = new Set<string>();
-  return tasks.flatMap((t) => t.sessions).filter(isLiveLink).flatMap((s) => {
-    const key = sessionLinkKey(s);
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [s.live];
-  });
+  return uniqueLinks(tasks.flatMap((t) => t.sessions).filter(isLiveLink)).map((s) => s.live);
 }
 
 export interface SessionLiveProps {

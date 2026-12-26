@@ -95,7 +95,7 @@ describe("phone frame", () => {
       waitingByBoard: { b1: 2 },
     }));
     const seen: string[] = [];
-    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.querySelector("h2")?.textContent ?? ""); };
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.querySelector("h2 button")?.getAttribute("aria-label") ?? ""); };
     for (let i = 0; i < 3; i++) fireEvent.click(tab(/Recent/));
     expect(seen).toEqual(["first", "second", "first"]);
   });
