@@ -84,7 +84,7 @@ const fresh = (): Live => ({
 });
 
 function loadState(filePath: string, hostname: string): State {
-  const off: State = { enabled: false, env: null, name: hostname, paneId: null };
+  const off: State = { enabled: false, env: null, name: hostname.replace(/\.local$/, ""), paneId: null };
   if (!existsSync(filePath)) return off;
   try {
     return StateSchema.parse(JSON.parse(readFileSync(filePath, "utf8")));

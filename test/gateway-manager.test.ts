@@ -60,7 +60,7 @@ function fake(envs: readonly HerdrEnv[] = [local("local"), local("other"), REMOT
   const make = (): GatewayManager => createGatewayManager({
     envs,
     statePath,
-    hostname: "host-name",
+    hostname: "host-name.local",
     port: 8787,
     now: () => world.clock,
     sleep: (ms) => { world.clock += ms; return Promise.resolve(); },
@@ -422,7 +422,7 @@ describe("configure", () => {
 });
 
 describe("state file", () => {
-  it("is off without a file, named after the host", () => {
+  it("is off without a file, named after the host without .local", () => {
     expect(fake().make().status()).toMatchObject({ enabled: false, env: null, name: "host-name", phase: "off" });
     expect(warn).not.toHaveBeenCalled();
   });
