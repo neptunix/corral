@@ -7,19 +7,14 @@ const NewFormSchema = z.object({
   title: z.string(),
   description: z.string(),
   boardId: z.string().nullable(),
-  createdTaskId: z.string().nullable(),
-  // What the card holds, so a retry writes only what was edited here.
-  saved: z.object({ title: z.string(), description: z.string() }).nullable(),
   // A start command picked by hand, for one board; "" is "No command".
   command: z.object({ boardId: z.string(), choice: z.string() }).nullable(),
-  // The request whose reply has not come.
-  pending: z.enum(["create", "spawn"]).nullable(),
 });
 
 export type NewForm = Readonly<z.infer<typeof NewFormSchema>>;
 
 export const EMPTY_NEW_FORM: NewForm = {
-  title: "", description: "", boardId: null, createdTaskId: null, saved: null, command: null, pending: null,
+  title: "", description: "", boardId: null, command: null,
 };
 
 // Storage may be denied or hold anything; either only loses the memory.

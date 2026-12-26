@@ -15,7 +15,6 @@ import {
 import { cleanSelection, selectedText } from "../lib/copy-selection";
 import { attachForcedSelectionGuard } from "../lib/forced-selection";
 import { applyStickyCtrl } from "../lib/key-bar";
-import { useHoldLayout } from "../lib/layout-hold";
 import { formatDropInjection, formatPaste } from "../lib/paste";
 import { closeMessage } from "../lib/protocol";
 import { createResizeGate } from "../lib/resize-gate";
@@ -74,7 +73,6 @@ export function SessionModal({
   recapStatus = null, recapSource = null, statusline = null, claudeName = null,
   canAttachFiles = false, status, claudeStatus, waitingFor, remoteControl, registryStatus, onClose,
 }: Props): JSX.Element {
-  useHoldLayout();
   const containerRef = useRef<HTMLDivElement | null>(null);
   // The hairline around the terminal. Sized from the terminal's own box rather than from the space it
   // was given — see the render for why those are never the same thing.

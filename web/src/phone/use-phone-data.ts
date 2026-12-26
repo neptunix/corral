@@ -23,47 +23,49 @@ export interface PhoneData {
   readonly boardTasks: (boardId: string) => BoardTasks;
   readonly waitingByBoard: Readonly<Record<string, number>>;
   readonly global: GlobalState | null;
-  /** The shown data predates the current stream, or the stream is down. */
-  readonly stale: boolean;
   readonly streamDown: boolean;
   readonly refresh: () => void;
 }
 
-interface Stamp {
+interface Slot<T> {
   readonly seq: number; // a REST reply carries the seq of its request, so it loses to any later frame
-  readonly epoch: number;
+  readonly value: T;
 }
 
-interface Slot<T> extends Stamp {
-  readonly value: T;
+interface BoardSlot extends Slot<BoardState | null> {
+  readonly id: string;
+  /** Arrived since the stream was last switched. */
+  readonly current: boolean;
 }
 
 interface Cache {
   readonly global: Slot<GlobalState> | null;
   readonly waiting: Slot<Record<string, number>> | null;
   readonly recent: Slot<readonly RecentCard[]> | null;
-  readonly boards: Readonly<Record<string, Slot<BoardState | null>>>;
+  /** The last board asked for. */
+  readonly board: BoardSlot | null;
 }
 
-const EMPTY: Cache = { global: null, waiting: null, recent: null, boards: {} };
+const EMPTY: Cache = { global: null, waiting: null, recent: null, board: null };
 const NO_COUNTS: Readonly<Record<string, number>> = {};
 
-function newer<T>(held: Slot<T> | null, value: T, stamp: Stamp): Slot<T> {
-  return held !== null && held.seq > stamp.seq ? held : { ...stamp, value };
+function newer<T>(held: Slot<T> | null, value: T, seq: number): Slot<T> {
+  return held !== null && held.seq > seq ? held : { seq, value };
 }
 
-function withBoard(cache: Cache, id: string, value: BoardState | null, stamp: Stamp): Cache {
-  return { ...cache, boards: { ...cache.boards, [id]: newer(cache.boards[id] ?? null, value, stamp) } };
+function withBoard(cache: Cache, id: string, value: BoardState | null, seq: number): Cache {
+  const { board } = cache;
+  return board !== null && board.id === id && board.seq > seq ? cache : { ...cache, board: { id, value, seq, current: true } };
 }
 
-function absorb(cache: Cache, data: GlobalState | BoardState, stamp: Stamp): Cache {
+function absorb(cache: Cache, data: GlobalState | BoardState, seq: number): Cache {
   const next: Cache = {
     ...cache,
-    global: newer(cache.global, data, stamp),
-    waiting: data.waitingByBoard === undefined ? cache.waiting : newer(cache.waiting, data.waitingByBoard, stamp),
-    recent: data.recent === undefined ? cache.recent : newer(cache.recent, data.recent, stamp),
+    global: newer(cache.global, data, seq),
+    waiting: data.waitingByBoard === undefined ? cache.waiting : newer(cache.waiting, data.waitingByBoard, seq),
+    recent: data.recent === undefined ? cache.recent : newer(cache.recent, data.recent, seq),
   };
-  return "board" in data ? withBoard(next, data.board.id, data, stamp) : next;
+  return "board" in data ? withBoard(next, data.board.id, data, seq) : next;
 }
 
 const warnSeed = (err: unknown): void => {
@@ -77,16 +79,16 @@ export function usePhoneData(boardId: string | null): PhoneData {
   const recovered = useCallback((): void => { setDown(false); }, []);
   const { frame, streamDown } = useEventSource(url, StreamFrameSchema, undefined, recovered);
   if (streamDown && !down) setDown(true);
-  const [current, setCurrent] = useState({ url, epoch: 0 });
-  if (current.url !== url) setCurrent({ url, epoch: current.epoch + 1 });
-  const epochRef = useRef(current.epoch);
-  epochRef.current = current.epoch;
   const boardRef = useRef(boardId);
   boardRef.current = boardId;
   const seq = useRef(0);
-  const stamp = useCallback((): Stamp => ({ seq: ++seq.current, epoch: epochRef.current }), []);
 
   const [cache, setCache] = useState<Cache>(EMPTY);
+  const [streamed, setStreamed] = useState(url);
+  if (streamed !== url) {
+    setStreamed(url);
+    setCache((c) => (c.board === null ? c : { ...c, board: { ...c.board, current: false } }));
+  }
   const [boards, setBoards] = useState<readonly BoardFrame[]>([]);
   const [boardsLoaded, setBoardsLoaded] = useState(false);
   const [boardsError, setBoardsError] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export function usePhoneData(boardId: string | null): PhoneData {
   useEffect(() => {
     if (frame === null) return;
     setDown(false);
-    const at = stamp();
+    const at = ++seq.current;
     const asked = boardRef.current;
     // A board-less frame on a board stream means the board no longer exists.
     const gone = asked !== null && !("board" in frame) && frame.recent === undefined ? asked : null;
@@ -114,19 +116,19 @@ export function usePhoneData(boardId: string | null): PhoneData {
       return gone === null ? next : withBoard(next, gone, null, at);
     });
     if (gone !== null && boardsRef.current.some((b) => b.id === gone)) loadBoards();
-  }, [frame, stamp, loadBoards]);
+  }, [frame, loadBoards]);
 
   const seedRecent = useCallback((): void => {
-    const at = stamp();
+    const at = ++seq.current;
     api.recentState().then((s) => { setCache((c) => absorb(c, s, at)); }).catch(warnSeed);
-  }, [stamp]);
+  }, []);
 
   const seedBoard = useCallback((id: string): void => {
-    const at = stamp();
+    const at = ++seq.current;
     api.state(id)
       .then((s) => { const parsed = BoardStateSchema.parse(s); setCache((c) => absorb(c, parsed, at)); })
       .catch(warnSeed);
-  }, [stamp]);
+  }, []);
 
   useEffect(() => { loadBoards(); seedRecent(); }, [loadBoards, seedRecent]);
   useEffect(() => { if (boardId !== null) seedBoard(boardId); }, [boardId, seedBoard]);
@@ -138,25 +140,22 @@ export function usePhoneData(boardId: string | null): PhoneData {
   }, [loadBoards, seedRecent, seedBoard]);
 
   const boardTasks = (id: string): BoardTasks => {
-    const slot = cache.boards[id];
-    const tasks = new Map((slot?.value?.tasks ?? []).map((t) => [t.id, t]));
+    const held = cache.board?.id === id ? cache.board : null;
+    const tasks = new Map((held?.value?.tasks ?? []).map((t) => [t.id, t]));
     const { recent } = cache;
-    if (recent !== null && (slot === undefined || recent.seq > slot.seq)) {
+    if (recent !== null && (held === null || recent.seq > held.seq)) {
       for (const c of recent.value) if (c.boardId === id) tasks.set(c.task.id, c.task);
     }
-    return { current: slot?.epoch === current.epoch, tasks: [...tasks.values()] };
+    return { current: held?.current === true, tasks: [...tasks.values()] };
   };
 
-  const boardSlot = boardId === null ? null : cache.boards[boardId] ?? null;
-  const shown = boardId === null ? cache.recent : boardSlot;
   return {
     boards, boardsLoaded, boardsError,
     recent: cache.recent?.value ?? null,
-    boardState: boardSlot?.value ?? null,
+    boardState: cache.board !== null && cache.board.id === boardId ? cache.board.value : null,
     waitingByBoard: cache.waiting?.value ?? NO_COUNTS,
     global: cache.global?.value ?? null,
     boardTasks,
-    stale: down || (shown !== null && shown.epoch < current.epoch),
     streamDown: down,
     refresh,
   };

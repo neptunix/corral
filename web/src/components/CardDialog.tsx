@@ -6,7 +6,6 @@ import { ClosedMoveQuestion } from "./ClosedMoveQuestion";
 import type { Tab } from "./TaskEditModal";
 import { TaskEditModal } from "./TaskEditModal";
 import { api } from "../lib/api";
-import { useHoldLayout } from "../lib/layout-hold";
 import type { OptimisticState } from "../lib/optimistic";
 import { useCardActions } from "../lib/use-card-actions";
 
@@ -37,7 +36,6 @@ export function CardDialog({
   task, board, tasks, boards, envs, onChanged, onMarkOptimistic, onClearOptimistic, onOpenSession,
   onSpawned, onClose, initialTab, extraPreset, fullScreen = false, header, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
-  useHoldLayout();
   const actions = useCardActions({ board, tasks, onChanged, onMarkOptimistic, onClearOptimistic });
   // Edits are measured against the card as opened, not as the board has it now.
   const [opened] = useState(task);

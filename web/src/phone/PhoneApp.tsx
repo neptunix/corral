@@ -8,7 +8,6 @@ import { NewScreen } from "./NewScreen";
 import { PhoneHeader, StreamNotice } from "./PhoneHeader";
 import { PhoneLayers } from "./PhoneLayers";
 import { RecentScreen } from "./RecentScreen";
-import { STALE } from "./screens";
 import { useNewSession } from "./use-new-session";
 import { usePhoneData } from "./use-phone-data";
 import { usePhoneNav, type Layer, type PhoneScreen } from "./use-phone-nav";
@@ -68,20 +67,14 @@ export function PhoneApp(): JSX.Element {
     }
     boardView.current = view;
   }, []);
-  const lastScrolled = useRef<Element | null>(null);
   const select = (screen: PhoneScreen): void => {
-    if (screen !== "recent" || nav.screen !== "recent") {
+    if (screen === nav.screen) {
       // A second tap on New would pop and re-push the start's entry without a gesture.
-      if (screen === "new" && nav.screen === "new") return;
-      nav.go(screen);
-      if (screen === "new") session.hold();
-      return;
+      if (screen === "new") return;
+      if (screen === "recent" && scrollRef.current !== null) scrollRef.current.scrollTop = 0;
     }
-    const cards = [...scrollRef.current?.querySelectorAll('[data-waiting="true"]') ?? []];
-    const next = cards[(lastScrolled.current === null ? 0 : cards.indexOf(lastScrolled.current) + 1) % cards.length];
-    if (next === undefined) return;
-    lastScrolled.current = next;
-    next.scrollIntoView({ block: "start", behavior: "smooth" });
+    nav.go(screen);
+    if (screen === "new") session.hold();
   };
 
   const boardLabel = data.boardState?.board.label ?? data.boards.find((b) => b.id === shownBoard)?.label ?? "Board";
@@ -99,12 +92,11 @@ export function PhoneApp(): JSX.Element {
         }} />
         <StreamNotice streamDown={data.streamDown} />
         <main ref={scrollRef} onScroll={(e) => { positions.current[nav.screen] = e.currentTarget.scrollTop; }}
-              data-stale={nav.screen !== "new" && data.stale}
-              className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden ${STALE}`}>
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
           {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} onNew={() => { select("new"); }} />
             : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} onView={onBoardView} />
               : <NewScreen data={data} session={session} viewed={boardId}
-                           covered={nav.layers.length > 0} onPush={nav.push} />}
+                           onPush={nav.push} />}
         </main>
         <BottomBar screen={nav.screen} waiting={waiting} onSelect={select} />
         <PhoneLayers nav={nav} data={data} waiting={unassignedWaiting} problems={problems}

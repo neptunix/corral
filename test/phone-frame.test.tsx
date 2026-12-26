@@ -83,21 +83,15 @@ describe("phone frame", () => {
     }
   });
 
-  it("scrolls to the next waiting card when Recent is tapped on Recent", () => {
+  it("scrolls Recent to the top when Recent is tapped on Recent", () => {
     fakeBackend();
     app();
-    emit(globalState({
-      recent: [
-        card("b1", task("t1", "first", [link("p1", "blocked")])),
-        card("b1", task("t2", "calm", [link("p2")])),
-        card("b1", task("t3", "second", [link("p3", "blocked")])),
-      ],
-      waitingByBoard: { b1: 2 },
-    }));
-    const seen: string[] = [];
-    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.querySelector("h2 button")?.getAttribute("aria-label") ?? ""); };
-    for (let i = 0; i < 3; i++) fireEvent.click(tab(/Recent/));
-    expect(seen).toEqual(["first", "second", "first"]);
+    emit(globalState({ recent: [card("b1", task("t1", "soup", [link("p1", "blocked")]))], waitingByBoard: { b1: 1 } }));
+    const main = screen.getByRole("main");
+    let top = 120;
+    Object.defineProperty(main, "scrollTop", { get: () => top, set: (v: number) => { top = v; } });
+    fireEvent.click(tab(/Recent/));
+    expect(top).toBe(0);
   });
 
   it("follows the board of a card opened from Recent", () => {
@@ -164,20 +158,6 @@ describe("phone frame", () => {
     expect(screen.getByRole("status")).toBeTruthy();
     emit(boardState("b1", "Kitchen", []));
     expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("marks cached data old until the new stream answers", async () => {
-    fakeBackend({ boards: [boardFrame("b1", "Kitchen")] });
-    app();
-    emit(globalState({ recent: [], waitingByBoard: {} }));
-    await waitFor(() => { expect(tab(/Board/)).toBeTruthy(); });
-    await act(() => Promise.resolve());
-    const main = screen.getByRole("main");
-    fireEvent.click(tab(/Board/));
-    fireEvent.click(tab(/Recent/));
-    expect(main.getAttribute("data-stale")).toBe("true");
-    emit(globalState({ recent: [], waitingByBoard: {} }));
-    expect(main.getAttribute("data-stale")).toBe("false");
   });
 
   it("stops showing a card that left its board", async () => {

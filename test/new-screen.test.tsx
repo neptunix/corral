@@ -266,87 +266,97 @@ describe("New: a failed start", () => {
     expect(valueOf("What to do")).toBe("long");
     expect(screen.getByLabelText<HTMLSelectElement>("Board").disabled).toBe(true);
     expect(button("Open card")).toBeTruthy();
-    expect(button("Start over")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
     server.spawn = () => ok(spawned);
     server.writes.length = 0;
     type("What to do", "short");
     click("Start");
     await settle();
     expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1", "POST /api/boards/b1/tasks/t1/spawn"]);
-    expect(server.writes[0]?.body).toEqual({ description: "short" });
-    expect(server.reads).toContain("/api/state?board=b1");
+    expect(server.writes[0]?.body).toEqual({ title: "T", description: "short" });
     expect(spawnBody(server)).toEqual({ ...AT, brief: "T\n\nshort" });
     expect(screen.getByTestId("terminal")).toBeTruthy();
   });
 
-  it("does not write the card again when the form was not edited", async () => {
+  it("sends what New shows, over text edited on the card", async () => {
+    const server = failed();
+    await openNew();
+    await fillAndStart("T", "long");
+    server.card = { title: "T", description: "from the card" };
+    server.spawn = () => ok(spawned);
+    server.writes.length = 0;
+    click("Start");
+    await settle();
+    expect(server.writes[0]?.body).toEqual({ title: "T", description: "long" });
+    expect(spawnBody(server)).toEqual({ ...AT, brief: "T\n\nlong" });
+  });
+
+  it("keeps the card across a tab switch", async () => {
     const server = failed();
     await openNew();
     await fillAndStart();
+    click("Recent");
+    click("New");
+    await ready();
+    server.spawn = () => ok(spawned);
     server.writes.length = 0;
     click("Start");
     await settle();
-    expect(methods(server)).toEqual(["POST /api/boards/b1/tasks/t1/spawn"]);
+    expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1", "POST /api/boards/b1/tasks/t1/spawn"]);
   });
 
-  it("opens a session that has appeared on the card instead of starting another", async () => {
-    const server = failed();
-    await openNew();
-    await fillAndStart("T", "x");
-    const closed = link("p1");
-    server.sessions = [{ ...closed, live: null }, link("p7")];
-    server.writes.length = 0;
-    click("Start");
-    await settle();
-    expect(methods(server)).toEqual([]);
-    expect(screen.getByTestId("terminal").textContent).toBe("p7|T|true");
-  });
-
-  it("opens the card, and Start over forgets it", async () => {
-    const server = failed();
+  it("opens the card", async () => {
+    failed();
     await openNew();
     await fillAndStart();
     click("Open card");
     await waitFor(() => { expect(screen.getByRole("heading", { level: 1, name: "Fix sync" })).toBeTruthy(); });
-    await back();
-    await ready();
-    click("Start over");
-    expect(valueOf("Title")).toBe("");
-    expect(screen.queryByRole("button", { name: "Open card" })).toBeNull();
-    expect(screen.getByLabelText<HTMLSelectElement>("Board").disabled).toBe(false);
-    server.writes.length = 0;
+  });
+
+  it("makes a new card once the failed one is deleted", async () => {
+    const server = failed();
+    await openNew();
     await fillAndStart();
+    server.patch = () => refusal(404, "not_found", "not_found");
+    await retry();
+    server.writes.length = 0;
+    await retry();
     expect(methods(server)[0]).toBe("POST /api/boards/b1/tasks");
   });
 
-  it("says the card may already exist when the reply to the create is lost", async () => {
+  it("starts on another board once the card's board is deleted", async () => {
+    const server = failed();
+    await openNew();
+    await fillAndStart();
+    server.boards = [boardFrame("b2", "Garden")];
+    click("Recent");
+    click("New");
+    await waitFor(() => { expect(valueOf("Board")).toBe("b2"); });
+    await ready();
+    server.writes.length = 0;
+    await retry();
+    expect(methods(server)[0]).toBe("POST /api/boards/b2/tasks");
+  });
+
+  it("shows a lost reply and keeps the fields", async () => {
     serve({ create: lost });
     await openNew();
     await fillAndStart();
-    expect(screen.getByRole("alert").textContent).toMatch(/card may already exist/);
+    expect(alert()).toBe("Failed to fetch");
     expect(valueOf("Title")).toBe("Fix sync");
+    expect(start().disabled).toBe(false);
   });
 
-  it("says a session may still be starting when the reply to the spawn is lost", async () => {
-    serve({ spawn: lost });
-    await openNew();
-    await fillAndStart();
-    expect(screen.getByRole("alert").textContent).toMatch(/session may still be starting/);
-  });
-
-  it("restores the form and the card id after a reload", async () => {
+  it("restores the form after a reload, and forgets the card", async () => {
     const server = failed();
     await openNew();
     await fillAndStart("Суп", "сварить");
-    cleanup();
-    window.history.replaceState(null, "");
-    server.spawn = () => ok(spawned);
-    server.writes.length = 0;
-    await openNew();
+    await reload();
     expect([valueOf("Title"), valueOf("What to do")]).toEqual(["Суп", "сварить"]);
-    click("Start");
-    await settle();
-    expect(methods(server)).toEqual(["POST /api/boards/b1/tasks/t1/spawn"]);
+    expect(screen.queryByRole("button", { name: "Open card" })).toBeNull();
+    server.writes.length = 0;
+    await retry();
+    expect(methods(server)[0]).toBe("POST /api/boards/b1/tasks");
   });
 });
 
@@ -408,8 +418,9 @@ describe("New: while a start is in flight", () => {
 
 const pick = (name: string, value: string) => { fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } }); };
 const picked = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name }).selectedOptions[0]?.textContent;
+const alert = () => screen.getByRole("alert").textContent;
+const retry = async (): Promise<void> => { click("Start"); await settle(); };
 const reload = async (): Promise<void> => { cleanup(); window.history.replaceState(null, ""); await openNew(); };
-const failing = (over: Partial<Server> = {}) => serve({ spawn: () => refusal(500, "spawn_error", "no herdr"), ...over });
 
 describe("New: the board stays", () => {
   it("after a successful start", async () => {
@@ -419,16 +430,6 @@ describe("New: the board stays", () => {
     await ready();
     await fillAndStart();
     await back();
-    expect(valueOf("Board")).toBe("b2");
-  });
-
-  it("after Start over", async () => {
-    failing();
-    await openNew();
-    pick("Board", "b2");
-    await ready();
-    await fillAndStart();
-    click("Start over");
     expect(valueOf("Board")).toBe("b2");
   });
 });
@@ -488,65 +489,6 @@ describe("New: the chosen start command", () => {
   });
 });
 
-describe("New: text edited on the card", () => {
-  const edited = { title: "Fix sync", description: "shorter, from the card" };
-
-  it("shows in the form when New is shown again, except fields edited in New", async () => {
-    const server = failing();
-    await openNew();
-    await fillAndStart("Fix sync", "long");
-    type("Title", "Mine");
-    click("Open card");
-    server.card = { title: "Card title", description: edited.description };
-    await back();
-    await waitFor(() => { expect(valueOf("What to do")).toBe(edited.description); });
-    expect(valueOf("Title")).toBe("Mine");
-  });
-
-  it("is what the retry sends, without overwriting the card", async () => {
-    const server = failing();
-    await openNew();
-    await fillAndStart("Fix sync", "long");
-    server.card = edited;
-    server.spawn = () => ok(spawned);
-    server.writes.length = 0;
-    click("Start");
-    await settle();
-    expect(methods(server)).toEqual(["POST /api/boards/b1/tasks/t1/spawn"]);
-    expect(spawnBody(server)).toEqual({ ...AT, brief: `Fix sync\n\n${edited.description}` });
-  });
-});
-
-describe("New: a reload during a start", () => {
-  const never = (): Promise<Reply> => new Promise<Reply>(() => undefined);
-
-  it.each([
-    ["create", { create: never }, /card may already exist/],
-    ["spawn", { spawn: never }, /session may still be starting/],
-  ] as const)("warns when the %s reply never came", async (_step, over, message) => {
-    serve(over);
-    await openNew();
-    await fillAndStart();
-    await reload();
-    expect(screen.getByRole("alert").textContent).toMatch(message);
-  });
-
-  it("warns again after a lost reply, and not after a refusal", async () => {
-    serve({ spawn: lost });
-    await openNew();
-    await fillAndStart();
-    await reload();
-    expect(screen.getByRole("alert").textContent).toMatch(/session may still be starting/);
-    cleanup();
-    window.sessionStorage.clear();
-    failing();
-    await reload();
-    await fillAndStart();
-    await reload();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-});
-
 describe("New: without a board", () => {
   it("still shows the error and the started session", async () => {
     const spawning = held();
@@ -559,19 +501,6 @@ describe("New: without a board", () => {
     click("New");
     await waitFor(() => { expect(screen.getByText("No boards")).toBeTruthy(); });
     expect(button("Open terminal")).toBeTruthy();
-  });
-
-  it("keeps the lost-reply warning", async () => {
-    const server = serve({ create: lost });
-    await openNew();
-    await fillAndStart();
-    server.boards = [];
-    cleanup();
-    window.history.replaceState(null, "");
-    app();
-    click("New");
-    await waitFor(() => { expect(screen.getByText("No boards")).toBeTruthy(); });
-    expect(screen.getByRole("alert").textContent).toMatch(/card may already exist/);
   });
 });
 
@@ -590,83 +519,3 @@ describe("New: one look", () => {
   });
 });
 
-const alert = () => screen.getByRole("alert").textContent;
-const retry = async (): Promise<void> => { click("Start"); await settle(); };
-
-describe("New: the retry order", () => {
-  it("looks for a session after saving the card", async () => {
-    const server = failing();
-    await openNew();
-    await fillAndStart("T", "long");
-    server.patch = () => { server.sessions = [link("p7")]; return ok(task("t1", "T")); };
-    server.writes.length = 0;
-    type("What to do", "short");
-    await retry();
-    expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1"]);
-    expect(screen.getByTestId("terminal").textContent).toBe("p7|T|true");
-  });
-
-  it("ignores a card read that is older than the last start", async () => {
-    const server = failing();
-    await openNew();
-    await fillAndStart("T", "long");
-    const release: (() => void)[] = [];
-    server.state = (body) => new Promise<Reply>((resolve) => { release.push(() => { resolve({ status: 200, body }); }); });
-    click("Recent");
-    click("New");
-    await ready();
-    expect(release.length).toBeGreaterThan(0);
-    server.state = ok;
-    type("What to do", "short");
-    await retry();
-    await act(async () => { for (const r of release) r(); });
-    await settle();
-    expect(valueOf("What to do")).toBe("short");
-  });
-
-  it.each([
-    ["read", (server: Server) => { server.state = () => refusal(500, "read_failed", "board unreadable"); }, "board unreadable"],
-    ["update", (server: Server) => { server.patch = () => refusal(400, "validation", "title too long"); }, "title too long"],
-  ] as const)("keeps the session warning when the %s is refused", async (_step, refuse, message) => {
-    const server = serve({ spawn: lost });
-    await openNew();
-    await fillAndStart("T", "x");
-    refuse(server);
-    type("What to do", "y");
-    await retry();
-    expect(alert()).toContain(message);
-    expect(alert()).toMatch(/session may still be starting/);
-    await reload();
-    expect(alert()).toMatch(/session may still be starting/);
-    type("What to do", "z");
-    await retry();
-    expect(alert()).toContain(message);
-    expect(alert()).toMatch(/session may still be starting/);
-  });
-
-  it("offers Start over to clear a lost create's warning", async () => {
-    serve({ create: lost });
-    await openNew();
-    await fillAndStart();
-    expect(screen.queryByRole("button", { name: "Open card" })).toBeNull();
-    click("Start over");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(valueOf("Title")).toBe("");
-    await reload();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("offers Start over for a lost create without a board", async () => {
-    const server = serve({ create: lost });
-    await openNew();
-    await fillAndStart();
-    server.boards = [];
-    cleanup();
-    window.history.replaceState(null, "");
-    app();
-    click("New");
-    await waitFor(() => { expect(screen.getByText("No boards")).toBeTruthy(); });
-    click("Start over");
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-});

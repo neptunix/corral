@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { BoardState, EnrichedSessionLink, EnrichedTask, SessionLink } from "@shared/board-schema";
+import type { EnrichedSessionLink, EnrichedTask, SessionLink } from "@shared/board-schema";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -123,73 +123,35 @@ const ended = (paneId: string): EnrichedSessionLink => {
   const base = link(paneId);
   return { ...base, live: base.live === null ? null : { ...base.live, detached: true, status: "unknown" } };
 };
-const revived = (): EnrichedSessionLink => ({ ...link("p7"), sessionId: "sid-p1" });
-const stateWith = (s: EnrichedSessionLink): BoardState => boardState("b1", "Kitchen", [task("t1", "soup", [s])]);
-
-function openRestore(state: BoardState | null): Backend {
-  const backend = fakeBackend({ states: state === null ? {} : { b1: state } });
+function openRestore(): Backend {
+  const backend = fakeBackend();
   render(<ThemeProvider><PhoneApp /></ThemeProvider>);
   emit(globalState({ recent: [card("b1", task("t1", "soup", [ended("p1")]))], waitingByBoard: {} }));
   click("name-p1");
   return backend;
 }
-const boardReads = (b: Backend): number => b.calls.filter((c) => c === "/api/state?board=b1").length;
 
-describe("Restore never starts a session twice", () => {
-  it("opens the live link with that session id instead of resuming", async () => {
-    const resume = vi.spyOn(api.tasks, "resume");
-    openRestore(stateWith(revived()));
-    click("Restore");
-    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|true"); });
-    expect(resume).not.toHaveBeenCalled();
-  });
-
-  it("looks again on Retry, after a resume whose reply was lost", async () => {
-    const resume = vi.spyOn(api.tasks, "resume").mockRejectedValue(new ApiError("network error", null));
-    const backend = openRestore(stateWith(ended("p1")));
+describe("Restore on a phone, after a failure", () => {
+  it("resumes again on Retry, without reading the board first", async () => {
+    const resume = vi.spyOn(api.tasks, "resume")
+      .mockRejectedValueOnce(new ApiError("network error", null))
+      .mockResolvedValueOnce({ ...SPAWNED, paneId: "p7" });
+    const backend = openRestore();
     click("Restore");
     await screen.findByRole("alert");
-    backend.states.b1 = stateWith(revived());
+    expect(backend.calls).not.toContain("/api/state?board=b1");
     click("Retry");
     await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|true"); });
-    expect(resume).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the new pane on a quick Retry, before the poll shows it live", async () => {
-    const resume = vi.spyOn(api.tasks, "resume").mockRejectedValue(new ApiError("network error", null));
-    const backend = openRestore(stateWith(ended("p1")));
-    click("Restore");
-    await screen.findByRole("alert");
-    backend.states.b1 = stateWith({ ...ended("p7"), sessionId: "sid-p1" });
-    click("Retry");
-    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|true"); });
-    expect(resume).toHaveBeenCalledTimes(1);
-  });
-
-  it("attaches at once to a session live in the same pane", async () => {
-    const resume = vi.spyOn(api.tasks, "resume");
-    openRestore(stateWith(link("p1")));
-    click("Restore");
-    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p1|false"); });
-    expect(resume).not.toHaveBeenCalled();
-  });
-
-  it("refreshes the list after a failure", async () => {
+  it("refreshes the list", async () => {
     vi.spyOn(api.tasks, "resume").mockRejectedValue(new ApiError("env is unreachable", null));
-    const backend = openRestore(stateWith(ended("p1")));
+    const backend = openRestore();
     const lists = () => backend.calls.filter((c) => c === "/api/state?view=recent").length;
     const before = lists();
     click("Restore");
     await screen.findByRole("alert");
     expect(lists()).toBeGreaterThan(before);
-  });
-
-  it("shows the error and does not resume when the board cannot be read", async () => {
-    const resume = vi.spyOn(api.tasks, "resume");
-    const backend = openRestore(null);
-    click("Restore");
-    await screen.findByRole("alert");
-    expect(boardReads(backend)).toBeGreaterThan(0);
-    expect(resume).not.toHaveBeenCalled();
   });
 });

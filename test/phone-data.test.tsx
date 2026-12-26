@@ -46,10 +46,9 @@ describe("usePhoneData", () => {
     emit(recentFrame("live"));
     await flush();
     expect(titles(result)).toEqual(["live"]);
-    expect(result.current.stale).toBe(false);
   });
 
-  it("keeps the earlier Recent, marked old, through a board switch with the stream down", () => {
+  it("keeps the earlier Recent and the notice through a board switch with the stream down", () => {
     vi.useFakeTimers();
     fakeBackend();
     const { result, rerender } = data();
@@ -59,21 +58,18 @@ describe("usePhoneData", () => {
     rerender({ id: null });
     act(() => { stream().onerror?.(); vi.advanceTimersByTime(10_000); });
     expect(titles(result)).toEqual(["earlier"]);
-    expect(result.current.stale).toBe(true);
     expect(result.current.streamDown).toBe(true);
   });
 
-  it("keeps each viewed board and marks it old until the new stream answers", () => {
+  it("shows only the board asked for", () => {
     fakeBackend();
     const { result, rerender } = data("b1");
     emit(boardState("b1", "One", [task("t1", "kept")]));
     rerender({ id: "b2" });
     expect(result.current.boardState).toBeNull();
+    rerender({ id: null });
     rerender({ id: "b1" });
     expect(result.current.boardState?.tasks[0]?.title).toBe("kept");
-    expect(result.current.stale).toBe(true);
-    emit(boardState("b1", "One", [task("t1", "fresh")]));
-    expect(result.current.stale).toBe(false);
   });
 
   it("prefers a newer Recent copy over an earlier visit's board data", () => {

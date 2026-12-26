@@ -11,7 +11,6 @@ import type { PhoneData } from "./use-phone-data";
 import type { Layer, OpenSession, PhoneNav } from "./use-phone-nav";
 import { SessionModal } from "../components/SessionModal";
 import { envLabel } from "../lib/env";
-import { useHoldLayout } from "../lib/layout-hold";
 import { sessionLive } from "../lib/session-live";
 
 const TITLES: Record<MoreScreen, string> = {
@@ -47,12 +46,6 @@ function SessionLayer({ session, data, onClose }: {
   );
 }
 
-// A layout swap would lose the start's result.
-function StartingHold(): null {
-  useHoldLayout();
-  return null;
-}
-
 const layerKey = (layer: Layer, depth: number): string => {
   if (layer.kind === "session") return `${layer.session.env}:${layer.session.paneId}`;
   return `${layer.kind}:${String(depth)}:${"taskId" in layer ? layer.taskId : ""}`;
@@ -71,7 +64,7 @@ export function PhoneLayers({
         if (layer.kind === "card") {
           return <CardLayer key={key} layer={layer} data={data} nav={nav} />;
         }
-        if (layer.kind === "starting") return <StartingHold key={key} />;
+        if (layer.kind === "starting") return null;
         if (layer.kind === "restore") return <RestoreLayer key={key} layer={layer} data={data} nav={nav} />;
         const title = layer.kind === "more" ? "More" : layer.kind === "boards" ? "Boards" : TITLES[layer.kind];
         return (

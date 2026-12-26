@@ -5,7 +5,6 @@ import { PhoneHeader, StreamNotice } from "./PhoneHeader";
 import type { PhoneData } from "./use-phone-data";
 import type { Layer, PhoneNav } from "./use-phone-nav";
 import { CardDialog } from "../components/CardDialog";
-import { useHoldLayout } from "../lib/layout-hold";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 
 const SCREEN = "fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-foreground";
@@ -37,7 +36,6 @@ interface Props {
 }
 
 export function CardLayer({ layer, data, nav }: Props): JSX.Element {
-  useHoldLayout();
   const { boardId, taskId } = layer;
   const { current, tasks } = data.boardTasks(boardId);
   const task = tasks.find((t) => t.id === taskId);

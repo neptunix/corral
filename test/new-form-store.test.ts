@@ -9,15 +9,13 @@ import {
 afterEach(() => { window.sessionStorage.clear(); window.localStorage.clear(); vi.restoreAllMocks(); });
 
 const filled = {
-  title: "Суп", description: "сварить", boardId: "b1", createdTaskId: "t1",
-  saved: { title: "Суп", description: "сварить" },
-  command: { boardId: "b1", choice: "" }, pending: "spawn" as const,
+  title: "Суп", description: "сварить", boardId: "b1", command: { boardId: "b1", choice: "" },
 };
 
 describe("new form store", () => {
-  it("keeps the form and the card id in this tab, and clears them", () => {
+  it("keeps the form in this tab, and clears them", () => {
     writeNewForm(filled);
-    expect(window.sessionStorage.getItem("corral.phone.new")).toContain("t1");
+    expect(window.sessionStorage.getItem("corral.phone.new")).toContain("Суп");
     expect(readNewForm()).toEqual(filled);
     clearNewForm();
     expect(readNewForm()).toEqual(EMPTY_NEW_FORM);

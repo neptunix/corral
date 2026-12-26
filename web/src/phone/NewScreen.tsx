@@ -19,29 +19,24 @@ interface Props {
   readonly session: NewSession;
   /** The board last viewed. */
   readonly viewed: string | null;
-  /** A layer is over the screen. */
-  readonly covered: boolean;
   readonly onPush: (layer: Layer) => void;
 }
 
-export function NewScreen({ data, session, viewed, covered, onPush }: Props): JSX.Element {
+export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element {
   const { draft, busy, edit } = session;
   const [remembered] = useState(readNewBoard);
   const [options, setOptions] = useState(false);
-  const locked = draft.createdTaskId !== null;
   const find = (id: string | null): BoardFrame | undefined => data.boards.find((b) => b.id === id);
-  // A card stays on the board it was made on, whatever is remembered.
-  const board = locked ? find(draft.boardId) : find(draft.boardId) ?? find(remembered) ?? find(viewed) ?? data.boards[0];
+  // A card stays on the board it was made on, until that board is deleted.
+  const made = find(session.card?.boardId ?? null);
+  const locked = made !== undefined;
+  const board = made ?? find(draft.boardId) ?? find(remembered) ?? find(viewed) ?? data.boards[0];
   const envs = Object.entries(data.global?.envs ?? {})
     .map(([id, e]) => ({ id, label: e.label ?? id, reachable: e.reachable }));
 
   const { refresh } = data;
   // Board defaults may have changed since the list was read.
   useEffect(() => { refresh(); }, [refresh]);
-  const { refreshCard } = session;
-  // Open card may have changed the text.
-  useEffect(() => { if (!covered) refreshCard(); }, [covered, refreshCard]);
-
   return (
     <div className={`flex min-h-full min-w-0 flex-col ${TOUCH_TARGETS}`}>
       <div className="flex flex-col gap-3 p-4">
@@ -78,10 +73,9 @@ export function NewScreen({ data, session, viewed, covered, onPush }: Props): JS
               <button type="button" onClick={data.refresh} className={SECONDARY}>Retry</button>
             </>
           ) : data.boardsLoaded && (
-            <p className="text-sm text-muted-foreground">{locked ? "The board of this card is gone." : "No boards"}</p>
+            <p className="text-sm text-muted-foreground">No boards</p>
           )}
           <Notices session={session} />
-          {(locked || draft.pending !== null) && <button type="button" onClick={session.startOver} disabled={busy} className={SECONDARY}>Start over</button>}
           <button type="button" disabled className={START}>Start</button>
         </Footer>
       )}
@@ -142,7 +136,7 @@ function SpawnSection({ board, envs, session, options, onToggle, onPush }: Secti
     onSpawned: session.opened,
   });
   const envName = envs.find((e) => e.id === form.env)?.label;
-  const taskId = draft.createdTaskId;
+  const taskId = session.card?.boardId === board.id ? session.card.taskId : null;
 
   return (
     <>
@@ -177,14 +171,9 @@ function SpawnSection({ board, envs, session, options, onToggle, onPush }: Secti
           </p>
         )}
         <Notices session={session} />
-        {(taskId !== null || draft.pending !== null) && (
-          <div className="flex gap-2">
-            {taskId !== null && (
-              <button type="button" disabled={busy} className={`flex-1 ${SECONDARY}`}
-                      onClick={() => { onPush({ kind: "card", boardId: board.id, taskId }); }}>Open card</button>
-            )}
-            <button type="button" disabled={busy} className={`flex-1 ${SECONDARY}`} onClick={session.startOver}>Start over</button>
-          </div>
+        {taskId !== null && (
+          <button type="button" disabled={busy} className={SECONDARY}
+                  onClick={() => { onPush({ kind: "card", boardId: board.id, taskId }); }}>Open card</button>
         )}
         <button type="button" disabled={busy || title === "" || !form.canSpawn} className={START}
                 onClick={() => { void form.submit("open"); }}>

@@ -59,7 +59,6 @@ const bottomBar = () => screen.queryByRole("navigation", { name: "Sections" });
 const sideRail = () => screen.queryByRole("button", { name: /Sessions needing attention/ });
 const onPhone = () => { expect(bottomBar()).not.toBeNull(); expect(sideRail()).toBeNull(); };
 const onDesktop = () => { expect(sideRail()).not.toBeNull(); expect(bottomBar()).toBeNull(); };
-const escape = () => { fireEvent.keyDown(window, { key: "Escape" }); };
 
 describe("Root layout", () => {
   it("renders the phone shell or the desktop app, never both", async () => {
@@ -69,31 +68,11 @@ describe("Root layout", () => {
     await waitFor(onDesktop);
   });
 
-  it.each([
-    ["terminal", /name-p1/],
-    ["card", "soup"],
-  ])("stays on the phone while a %s is open, then switches", async (_, opener) => {
+  it("follows the media query with a terminal open", async () => {
     const media = start(true);
     emit(globalState({ recent: [card("b1", kitchen[0]!)], waitingByBoard: {} }));
-    fireEvent.click(screen.getByRole("button", { name: opener }));
+    fireEvent.click(screen.getByRole("button", { name: /name-p1/ }));
     media.set(false);
-    onPhone();
-    if (opener === "soup") fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    else escape();
     await waitFor(onDesktop);
-  });
-
-  it.each([
-    ["terminal", "Open this session", "Close (Esc)"],
-    ["card", "Edit task", "Cancel"],
-  ])("stays on the desktop while a %s is open, then switches", async (_, opener, proof) => {
-    const media = start(false);
-    await waitFor(() => { expect(screen.getByTitle(opener)).toBeTruthy(); });
-    fireEvent.click(screen.getByTitle(opener));
-    expect(proof === "Cancel" ? screen.getByRole("button", { name: proof }) : screen.getByTitle(proof)).toBeTruthy();
-    media.set(true);
-    onDesktop();
-    escape();
-    await waitFor(onPhone);
   });
 });

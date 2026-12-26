@@ -5,7 +5,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SpawnFields } from "./SpawnFields";
 import { TaskLogTab } from "./TaskLogTab";
 import type { SpawnRequestBody } from "../lib/api";
-import { useHoldLayout } from "../lib/layout-hold";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 import type { LaunchMode, SpawnEnvOption } from "../lib/use-spawn-form";
 import { EMPTY_DESCRIPTION_WARNING, useSpawnForm } from "../lib/use-spawn-form";
@@ -59,7 +58,6 @@ export function TaskEditModal({
   task, board, envs, onSave, onDelete, onSpawn, onOpenSession, boards, onMove, onClose,
   initialTab, extraPreset, fullScreen = false, isStatusHeld, movedTo = null, header, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
-  useHoldLayout();
   const [tab, setTab] = useState<Tab>(initialTab ?? "task");
   // Edits are measured against the card as opened, not the live prop: a session rewriting the card
   // underneath must not make an untouched form look dirty and get the stale copy saved on launch.
