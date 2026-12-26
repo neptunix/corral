@@ -14,18 +14,20 @@ export class FakeTerminal {
   cols = 80;
   rows = 24;
   lines: string[] = [];
+  wheels = 0;
   textarea = document.createElement("textarea");
   options = {};
   modes = { applicationCursorKeysMode: false };
-  buffer = {
-    active: {
-      cursorY: 0, baseY: 0, viewportY: 0,
-      getLine: (y: number) => ({ translateToString: () => this.lines[y] ?? "" }),
-    },
-  };
+  cursorY = 0;
+  baseY = 0;
+  viewportY = 0;
   element: HTMLElement | null = null;
   private renderers = new Set<() => void>();
   constructor() { FakeTerminal.all.push(this); }
+  get buffer() {
+    const { cursorY, baseY, viewportY, lines } = this;
+    return { active: { cursorY, baseY, viewportY, getLine: (y: number) => ({ translateToString: () => lines[y] ?? "" }) } };
+  }
   loadAddon(addon: { activate?: (t: FakeTerminal) => void }): void { addon.activate?.(this); }
   open(el: HTMLElement): void {
     this.element = el;
@@ -36,6 +38,8 @@ export class FakeTerminal {
     root.append(screen, this.textarea);
     el.append(root);
     root.addEventListener("mousedown", () => { this.focus(); });
+    root.addEventListener("contextmenu", () => { this.focus(); });
+    root.addEventListener("wheel", () => { this.wheels += 1; });
   }
   focus(): void { this.textarea.focus(); }
   blur(): void { this.textarea.blur(); }

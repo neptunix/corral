@@ -40,7 +40,6 @@ interface SessionTerminal {
   /** Cleared the moment the socket closes, which `phase` can trail during a wake probe. */
   readonly isLive: () => boolean;
   readonly focus: () => void;
-  readonly blur: () => void;
   readonly applicationCursorKeys: () => boolean;
   readonly ctrlArmed: boolean;
   readonly setCtrlArmed: (v: boolean) => void;
@@ -85,13 +84,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
   focusOnTapRef.current = focusOnTap;
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
-  const renderListenersRef = useRef(new Set<() => void>());
-  const renderSubRef = useRef<{ dispose: () => void } | null>(null);
-  // Called on subscribe and on each new Terminal, so listeners outlive a reconnect.
-  const bindRender = useCallback(() => {
-    if (renderSubRef.current !== null || renderListenersRef.current.size === 0) return;
-    renderSubRef.current = termRef.current?.onRender(() => { for (const cb of renderListenersRef.current) cb(); }) ?? null;
-  }, []);
+  const renderRef = useRef<(() => void) | null>(null);
 
   // Sticky Ctrl for the on-screen key bar. The ref is what the terminal effect reads — it closes
   // over its own scope and would otherwise capture the first render's value forever.
@@ -332,7 +325,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
     const detachWheelGain = attachWheelGain(el, readTerminalPrefs().scrollSpeed);
     const detachSelectionGuard = attachForcedSelectionGuard(el);
     const detachTapGuard = attachTapFocusGuard(el, focusOnTapRef);
-    bindRender();
+    const renderSub = term.onRender(() => { renderRef.current?.(); });
 
     return () => {
       disposed = true;
@@ -350,8 +343,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
       detachWheelGain();
       detachSelectionGuard();
       detachTapGuard();
-      renderSubRef.current?.dispose();
-      renderSubRef.current = null;
+      renderSub.dispose();
       input.detach();
       detachCopyOnSelect();
       // Closing the socket triggers the server-side SIGHUP→SIGKILL reap and releases herdr --takeover,
@@ -364,7 +356,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
       sendInputRef.current = null;
       setChecking(false); // the probe timer was just cancelled
     };
-  }, [env, paneId, attempt, awaitAgent, bindRender]);
+  }, [env, paneId, attempt, awaitAgent]);
 
   // Recolor an already-open terminal when the theme switches (no reconnect).
   useEffect(() => {
@@ -382,8 +374,6 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
     if (ta !== undefined && document.activeElement !== ta) termRef.current?.focus();
   }, []);
 
-  const blur = useCallback(() => { termRef.current?.blur(); }, []);
-
   const applicationCursorKeys = useCallback(() => termRef.current?.modes.applicationCursorKeysMode ?? false, []);
 
   const contentBottomPx = useCallback(() => {
@@ -393,10 +383,9 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
   }, []);
 
   const onRender = useCallback((cb: () => void) => {
-    renderListenersRef.current.add(cb);
-    bindRender();
-    return () => { renderListenersRef.current.delete(cb); };
-  }, [bindRender]);
+    renderRef.current = cb;
+    return () => { if (renderRef.current === cb) renderRef.current = null; };
+  }, []);
 
   // reconnecting > starting > closed: an awaitAgent session that drops before any output keeps `starting` true.
   let phase: TerminalPhase = checking ? "checking" : "live";
@@ -415,7 +404,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
   }
 
   return {
-    containerRef, frameRef, phase, notice, send, isLive, focus, blur, applicationCursorKeys,
+    containerRef, frameRef, phase, notice, send, isLive, focus, applicationCursorKeys,
     ctrlArmed, setCtrlArmed, contentBottomPx, onRender,
   };
 }

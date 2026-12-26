@@ -3,7 +3,8 @@ import { useState } from "react";
 import { formatPaste } from "./paste";
 
 interface ClipboardPaste {
-  readonly read: () => Promise<void>;
+  /** Resolves true when it opened the prompt, which then holds the focus. */
+  readonly read: () => Promise<boolean>;
   readonly inject: (text: string) => void;
   /** The clipboard could not be read, so ask for it to be pasted into a real field. */
   readonly prompting: boolean;
@@ -25,13 +26,15 @@ export function useClipboardPaste(
     send(formatPaste(text));
   }
 
-  async function read(): Promise<void> {
-    if (!isLive()) { onError("session is not live — try again"); return; }
+  async function read(): Promise<boolean> {
+    if (!isLive()) { onError("session is not live — try again"); return false; }
     try {
       // The throw is the availability check: Firefox refuses, an insecure origin has no clipboard API.
       inject(await navigator.clipboard.readText());
+      return false;
     } catch {
       setPrompting(true);
+      return true;
     }
   }
 

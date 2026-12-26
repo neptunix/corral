@@ -3,100 +3,14 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { JSX } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FakeTerminal, FakeWebSocket, fakeTerminalGlobals, socket, terminal } from "./fixtures/terminal";
 import { SessionModal } from "../web/src/components/SessionModal";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { ATTACH_LIVE_AFTER_MS, ATTACH_RETRY_DELAY_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, RESUME_PROBE_MS } from "../web/src/lib/attach";
 import { useSessionTerminal } from "../web/src/lib/use-session-terminal";
 
-const xterm = vi.hoisted(() => ({
-  terminals: [] as {
-    textarea: HTMLTextAreaElement;
-    wheels: number;
-    rows: number;
-    lines: string[];
-    cursorY: number;
-    baseY: number;
-    viewportY: number;
-    render: () => void;
-  }[],
-}));
-
-// Imitates the one real behaviour under test: `.xterm` focuses its textarea on mousedown and contextmenu.
-vi.mock("@xterm/xterm", () => {
-  class Terminal {
-    cols = 80;
-    rows = 4;
-    lines: string[] = [];
-    cursorY = 0;
-    baseY = 0;
-    viewportY = 0;
-    wheels = 0;
-    textarea = document.createElement("textarea");
-    options = {};
-    modes = { applicationCursorKeysMode: false };
-    private renderers = new Set<() => void>();
-    constructor() { xterm.terminals.push(this); }
-    get buffer() {
-      const { cursorY, baseY, viewportY, lines } = this;
-      return {
-        active: {
-          cursorY, baseY, viewportY,
-          getLine: (y: number) => ({ translateToString: () => lines[y] ?? "" }),
-        },
-      };
-    }
-    loadAddon(): void { /* fit addon */ }
-    open(el: HTMLElement): void {
-      const root = document.createElement("div");
-      root.className = "xterm";
-      const screen = document.createElement("div");
-      screen.className = "xterm-screen";
-      root.append(screen, this.textarea);
-      el.append(root);
-      root.addEventListener("mousedown", () => { this.focus(); });
-      root.addEventListener("contextmenu", () => { this.focus(); });
-      root.addEventListener("wheel", () => { this.wheels += 1; });
-    }
-    focus(): void { this.textarea.focus(); }
-    blur(): void { this.textarea.blur(); }
-    write(): void { /* not asserted */ }
-    dispose(): void { this.textarea.parentElement?.remove(); this.renderers.clear(); }
-    scrollToBottom(): void { /* not reached */ }
-    getSelection(): string { return ""; }
-    onData(): { dispose: () => void } { return { dispose: () => undefined }; }
-    onSelectionChange(): { dispose: () => void } { return { dispose: () => undefined }; }
-    onRender(cb: () => void): { dispose: () => void } {
-      this.renderers.add(cb);
-      return { dispose: () => { this.renderers.delete(cb); } };
-    }
-    render(): void { for (const cb of this.renderers) cb(); }
-  }
-  return { Terminal };
-});
-
-vi.mock("@xterm/addon-fit", () => ({
-  FitAddon: class {
-    fit(): void { /* no layout in jsdom */ }
-    proposeDimensions(): undefined { return undefined; }
-  },
-}));
-
-class FakeWebSocket {
-  static readonly OPEN = 1;
-  static readonly CLOSED = 3;
-  static sockets: FakeWebSocket[] = [];
-  readyState = 0;
-  binaryType = "";
-  sent: unknown[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((e: MessageEvent) => void) | null = null;
-  onclose: ((e: { code: number; reason: string }) => void) | null = null;
-  constructor() { FakeWebSocket.sockets.push(this); }
-  send(data: unknown): void { this.sent.push(data); }
-  close(): void { this.readyState = FakeWebSocket.CLOSED; }
-  open(): void { this.readyState = FakeWebSocket.OPEN; this.onopen?.(); }
-  serverClose(code: number): void { this.readyState = FakeWebSocket.CLOSED; this.onclose?.({ code, reason: "" }); }
-}
+vi.mock("@xterm/xterm", async () => ({ Terminal: (await import("./fixtures/terminal")).FakeTerminal }));
+vi.mock("@xterm/addon-fit", async () => ({ FitAddon: (await import("./fixtures/terminal")).FakeFitAddon }));
 
 type Args = Parameters<typeof useSessionTerminal>[0];
 
@@ -122,18 +36,6 @@ function mount(over: Partial<Args> = {}) {
   };
 }
 
-function socket(): FakeWebSocket {
-  const ws = FakeWebSocket.sockets.at(-1);
-  if (ws === undefined) throw new Error("no socket was created");
-  return ws;
-}
-
-function terminal() {
-  const term = xterm.terminals.at(-1);
-  if (term === undefined) throw new Error("no terminal was created");
-  return term;
-}
-
 function xtermRoot(): HTMLElement {
   const root = terminal().textarea.parentElement;
   if (root === null) throw new Error("terminal is not open");
@@ -147,14 +49,8 @@ function wake(): void { act(() => { document.dispatchEvent(new Event("visibility
 function reconnect(): void { drop(); tick(60_000); }
 
 beforeEach(() => {
-  FakeWebSocket.sockets = [];
-  xterm.terminals.length = 0;
   vi.useFakeTimers();
-  vi.stubGlobal("WebSocket", FakeWebSocket);
-  vi.stubGlobal("ResizeObserver", class {
-    observe(): void { /* layout is not under test */ }
-    disconnect(): void { /* nothing observed */ }
-  });
+  fakeTerminalGlobals();
 });
 
 afterEach(() => {
@@ -287,7 +183,7 @@ describe("useSessionTerminal focus", () => {
     mount({ focusOnOpen: false });
     open();
     reconnect();
-    expect(xterm.terminals).toHaveLength(2);
+    expect(FakeTerminal.all).toHaveLength(2);
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -327,17 +223,15 @@ describe("useSessionTerminal focus", () => {
     open();
     h.update({ focusOnOpen: true, focusOnTap: true });
     expect(FakeWebSocket.sockets).toHaveLength(1);
-    expect(xterm.terminals).toHaveLength(1);
+    expect(FakeTerminal.all).toHaveLength(1);
     xtermRoot().dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     expect(document.activeElement).toBe(terminal().textarea);
   });
 
-  it("focus and blur move the keyboard on request", () => {
+  it("focus moves the keyboard on request", () => {
     const h = mount({ focusOnOpen: false });
     act(() => { h.t.focus(); });
     expect(document.activeElement).toBe(terminal().textarea);
-    act(() => { h.t.blur(); });
-    expect(document.activeElement).toBe(document.body);
   });
 });
 
@@ -374,6 +268,7 @@ describe("useSessionTerminal content", () => {
 
   /** A 4-row screen of 10 px rows that starts 5 px below the container's top. */
   function layout(): void {
+    terminal().rows = 4;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       return this.className === "xterm-screen" ? new DOMRect(0, 105, 80, 40) : new DOMRect(0, 100, 80, 50);
     });

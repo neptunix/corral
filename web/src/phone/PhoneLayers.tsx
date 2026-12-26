@@ -26,18 +26,24 @@ interface Props {
   readonly onPickBoard: (boardId: string) => void;
 }
 
-const layerKey = (layer: Layer, depth: number): string => {
+const layerIds = new WeakMap<Layer, number>();
+let lastLayerId = 0;
+
+// Not by depth: a layer below can close, and a remount would drop what was typed.
+function layerKey(layer: Layer): string {
   if (layer.kind === "session") return `${layer.session.env}:${layer.session.paneId}`;
-  return `${layer.kind}:${String(depth)}:${"taskId" in layer ? layer.taskId : ""}`;
-};
+  const id = layerIds.get(layer) ?? ++lastLayerId;
+  layerIds.set(layer, id);
+  return `${layer.kind}:${String(id)}`;
+}
 
 export function PhoneLayers({
   nav, data, waiting, problems, diagnostics, onDiagnostics, board, onPickBoard,
 }: Props): JSX.Element {
   return (
     <>
-      {nav.layers.map((layer, depth) => {
-        const key = layerKey(layer, depth);
+      {nav.layers.map((layer) => {
+        const key = layerKey(layer);
         if (layer.kind === "session") {
           return <PhoneTerminal key={key} layer={layer} data={data} nav={nav} />;
         }

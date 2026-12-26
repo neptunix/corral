@@ -131,7 +131,7 @@ export function PhoneTerminal({ layer, data, nav }: Props): JSX.Element {
                       onKey={(seq) => { send(new TextEncoder().encode(seq)); }} refocus={noop}
                       onPaste={() => {
                         hadFocus.current = containerRef.current?.contains(document.activeElement) === true;
-                        void paste.read().finally(restoreFocus);
+                        void paste.read().then((prompted) => { if (!prompted) restoreFocus(); });
                       }} />
             </div>
             <div className="flex items-center border-t border-border p-1 [div:has([aria-expanded=false])>&]:border-t-0">

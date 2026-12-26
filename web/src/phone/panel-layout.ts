@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from "react";
 
-import { terminalShift } from "../lib/terminal-shift";
 import type { Viewport } from "../lib/visual-viewport";
 
 export const PANEL_GAP = 8;
@@ -32,7 +31,9 @@ export function panelLayout({ rootHeight, boxTop, boxHeight, viewport, contentBo
   const covered = rootHeight - bottom;
   const visible = panel !== null && lift === 0 ? panel.top : bottom;
   const hidden = Math.max(0, boxTop + boxHeight - visible);
-  const shift = panel === null && covered === 0 ? 0 : Math.min(terminalShift(boxTop + contentBottom, visible), hidden);
+  // Just enough for the last line to clear what covers it.
+  const overlap = Math.max(0, boxTop + contentBottom - visible);
+  const shift = panel === null && covered === 0 ? 0 : Math.min(overlap, hidden);
   // The header follows the scrolled viewport down over the box.
   const top = boxTop + (viewport?.offsetTop ?? 0);
   const maxLift = panel === null ? 0 : Math.max(0, bottom - top - panel.height - 2 * PANEL_GAP);
