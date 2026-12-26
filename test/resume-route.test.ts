@@ -41,7 +41,7 @@ async function setup(over?: {
   const snapshot: Snapshot = { envs: { local: { reachable: true } }, sessions: [] };
   const idle = (): Promise<void> => Promise.resolve();
   const poller: Poller = {
-    getSnapshot: () => snapshot, getAttention: () => ({}), onSnapshot: () => () => undefined,
+    getSnapshot: () => snapshot, getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(), onSnapshot: () => () => undefined,
     pollOnce: idle, refreshEnv: idle, runClaudeSweepOnce: idle,
     applyRegistry: () => undefined, start: () => undefined, stop: () => undefined,
   };

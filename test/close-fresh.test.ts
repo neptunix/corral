@@ -31,7 +31,7 @@ async function setup(snapshotRows: SessionRow[], listFresh: () => Promise<Sessio
   const snapshot: Snapshot = { envs: { local: { reachable: true } }, sessions: snapshotRows };
   const idle = (): Promise<void> => Promise.resolve();
   const poller: Poller = {
-    getSnapshot: () => snapshot, getAttention: () => ({}), onSnapshot: () => () => undefined,
+    getSnapshot: () => snapshot, getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(), onSnapshot: () => () => undefined,
     pollOnce: idle, refreshEnv: idle, runClaudeSweepOnce: idle,
     applyRegistry: () => undefined, start: () => undefined, stop: () => undefined,
   };

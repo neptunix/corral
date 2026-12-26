@@ -28,7 +28,7 @@ const server: PaneProcesses = { shellPid: 1, processes: [{ pid: 7, argv: ["claud
 
 const poller: Poller = {
   getSnapshot: () => ({ envs: {}, sessions: [] }),
-  getAttention: () => ({}),
+  getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   onSnapshot: () => () => undefined,
   pollOnce: () => Promise.resolve(),
   refreshEnv: () => Promise.resolve(),
