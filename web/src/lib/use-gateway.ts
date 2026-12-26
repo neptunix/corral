@@ -3,15 +3,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ApiError, type GatewayChange } from "./api";
 
-const POLL_MS = 3000;
+const OPEN_POLL_MS = 3000;
+const CLOSED_POLL_MS = 30_000;
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** The blocking request in flight. */
+export type GatewayPending = "on" | "off" | "other" | null;
 
 export interface Gateway {
   /** False once the server says it has no gateway. */
   readonly available: boolean;
   readonly status: GatewayStatus | null;
-  readonly pending: boolean;
+  readonly pending: GatewayPending;
   readonly error: string | null;
   readonly configure: (change: GatewayChange) => void;
   readonly end: (sessionId: string) => void;
@@ -20,7 +24,7 @@ export interface Gateway {
 export function useGateway(open: boolean): Gateway {
   const [status, setStatus] = useState<GatewayStatus | null>(null);
   const [available, setAvailable] = useState(true);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<GatewayPending>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // Bumped around every action, so a poll sent earlier cannot undo its result.
@@ -45,13 +49,19 @@ export function useGateway(open: boolean): Gateway {
     if (!open) return;
     setActionError(null);
     refresh();
-    const timer = setInterval(refresh, POLL_MS);
-    return () => { clearInterval(timer); };
   }, [open, refresh]);
 
-  const run = (action: () => Promise<GatewayStatus>, blocking = true): void => {
+  const closedPoll = status?.enabled === true ? CLOSED_POLL_MS : null;
+  const pollMs = open ? OPEN_POLL_MS : closedPoll;
+  useEffect(() => {
+    if (pollMs === null) return;
+    const timer = setInterval(refresh, pollMs);
+    return () => { clearInterval(timer); };
+  }, [pollMs, refresh]);
+
+  const run = (action: () => Promise<GatewayStatus>, as: GatewayPending): void => {
     generation.current += 1;
-    if (blocking) setPending(true);
+    if (as !== null) setPending(as);
     setActionError(null);
     action()
       .then((next) => {
@@ -59,7 +69,7 @@ export function useGateway(open: boolean): Gateway {
         setStatus(next);
       })
       .catch((err: unknown) => { setActionError(messageOf(err)); })
-      .finally(() => { if (blocking) setPending(false); });
+      .finally(() => { if (as !== null) setPending(null); });
   };
 
   return {
@@ -67,8 +77,10 @@ export function useGateway(open: boolean): Gateway {
     error: actionError ?? loadError,
     configure: (change) => {
       // A name-only save must not disable controls: the tap that blurred the field would be lost.
-      run(() => api.gateway.configure(change), change.enabled !== undefined || change.env !== undefined);
+      let as: GatewayPending = change.env === undefined ? null : "other";
+      if (change.enabled !== undefined) as = change.enabled ? "on" : "off";
+      run(() => api.gateway.configure(change), as);
     },
-    end: (sessionId) => { run(() => api.gateway.end(sessionId)); },
+    end: (sessionId) => { run(() => api.gateway.end(sessionId), "other"); },
   };
 }

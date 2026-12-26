@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 import type { GatewayConversation, GatewayStatus } from "@shared/gateway-schema";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { JSX } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NAME_MAX } from "../server/spawn.ts";
 import { GatewayPanel } from "../web/src/components/GatewayPanel";
-import { SideRail } from "../web/src/components/SideRail";
-import { api, ApiError } from "../web/src/lib/api";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(cleanup);
 
 const status = (over: Partial<GatewayStatus> = {}): GatewayStatus => ({
   enabled: true, env: "local", envs: [{ id: "local", label: "Local" }], name: "desk", phase: "running",
@@ -20,16 +18,18 @@ const conversation = (over: Partial<GatewayConversation> = {}): GatewayConversat
 });
 
 function panel(over: Partial<Parameters<typeof GatewayPanel>[0]> = {}): JSX.Element {
-  return <GatewayPanel status={status()} pending={false} error={null} onToggle={vi.fn()} onEnv={vi.fn()}
+  return <GatewayPanel status={status()} pending={null} error={null} onToggle={vi.fn()} onEnv={vi.fn()}
     onName={vi.fn()} onEnd={vi.fn()} onOpenTerminal={vi.fn()} onClose={vi.fn()} {...over} />;
 }
-const toggle = (): HTMLElement => screen.getByRole("switch", { name: "Phone gateway" });
+const OFF = { enabled: false, phase: "off" } as const;
+const TWO_ENVS = [{ id: "local", label: "Local" }, { id: "second", label: "Second" }];
+const button = (name: string): HTMLElement => screen.getByRole("button", { name });
 const picker = (): HTMLSelectElement => screen.getByRole("combobox", { name: "Environment" });
 const nameField = (): HTMLInputElement => screen.getByRole("textbox", { name: "Name" });
 
 describe("GatewayPanel", () => {
   it.each([
-    ["off", "Off"], ["starting", "Starting"], ["waiting", "Waiting for you"], ["not_working", "Not working"],
+    ["off", "Off"], ["starting", "Starting…"], ["waiting", "Needs one answer"], ["not_working", "Not working"],
   ] as const)("names the phase %s", (phase, text) => {
     render(panel({ status: status({ enabled: phase !== "off", phase }) }));
     expect(screen.getByText(text)).toBeTruthy();
@@ -38,20 +38,20 @@ describe("GatewayPanel", () => {
   it("counts conversations against the capacity while running", () => {
     render(panel({ status: status({ conversations: [conversation(), conversation({ sessionId: "s2" })] }) }));
     expect(screen.getByText("Running")).toBeTruthy();
-    expect(screen.getByText("2 of 8")).toBeTruthy();
+    expect(screen.getByText("· 2 of 8")).toBeTruthy();
   });
 
   it("opens the terminal of a waiting gateway", () => {
     const onOpenTerminal = vi.fn();
     render(panel({ status: status({ phase: "waiting" }), onOpenTerminal }));
-    fireEvent.click(screen.getByRole("button", { name: "Open terminal" }));
+    fireEvent.click(button("Open terminal"));
     expect(onOpenTerminal).toHaveBeenCalledWith("local", "w1:p1");
   });
 
   it("opens the terminal of a gateway that is not working, when it has a pane", () => {
     const onOpenTerminal = vi.fn();
     const { rerender } = render(panel({ status: status({ phase: "not_working" }), onOpenTerminal }));
-    fireEvent.click(screen.getByRole("button", { name: "Open terminal" }));
+    fireEvent.click(button("Open terminal"));
     expect(onOpenTerminal).toHaveBeenCalledWith("local", "w1:p1");
     rerender(panel({ status: status({ phase: "not_working", paneId: null }) }));
     expect(screen.queryByRole("button", { name: "Open terminal" })).toBe(null);
@@ -61,14 +61,14 @@ describe("GatewayPanel", () => {
     const at = new Date(2030, 0, 1, 12, 34, 56).getTime();
     render(panel({ status: status({ phase: "starting", detail: "herdr does not answer", nextAttemptAt: at }) }));
     expect(screen.getByText("herdr does not answer")).toBeTruthy();
-    expect(screen.getByText(`Next attempt at ${new Date(at).toLocaleTimeString()}.`)).toBeTruthy();
+    expect(screen.getByText(`Next attempt at ${new Date(at).toLocaleTimeString()}`)).toBeTruthy();
   });
 
   it("shows the next attempt when no process is alive", () => {
     const at = new Date(2030, 0, 1, 12, 34, 56).getTime();
     render(panel({ status: status({ phase: "not_working", detail: "boom", nextAttemptAt: at }) }));
     expect(screen.getByText("boom")).toBeTruthy();
-    expect(screen.getByText(`Next attempt at ${new Date(at).toLocaleTimeString()}.`)).toBeTruthy();
+    expect(screen.getByText(`Next attempt at ${new Date(at).toLocaleTimeString()}`)).toBeTruthy();
     expect(screen.queryByText(/turn it off and on/i)).toBe(null);
   });
 
@@ -84,38 +84,49 @@ describe("GatewayPanel", () => {
     expect(screen.getByRole("alert").textContent).toBe("still starting, try again in a minute");
   });
 
-  it("says a sleeping computer is out of reach", () => {
-    render(panel());
-    expect(screen.getByText("The phone cannot reach a sleeping computer.")).toBeTruthy();
-  });
-
-  it("locks the environment picker while the gateway is on", () => {
+  it("says a sleeping computer is out of reach, only while on", () => {
     const { rerender } = render(panel());
-    expect(picker().disabled).toBe(true);
-    rerender(panel({ status: status({ enabled: false, phase: "off" }) }));
-    expect(picker().disabled).toBe(false);
-    expect([...picker().options].map((o) => o.textContent)).toEqual(["Local"]);
+    expect(screen.getByText("Keep this computer awake: the phone cannot reach it asleep.")).toBeTruthy();
+    rerender(panel({ status: status(OFF) }));
+    expect(screen.queryByText(/Keep this computer awake/)).toBe(null);
   });
 
-  it("sends the first environment along when none is chosen yet", () => {
+  it("offers a choice between several environments only while off", () => {
+    const onEnv = vi.fn();
+    const { rerender } = render(panel({ status: status({ ...OFF, envs: TWO_ENVS }), onEnv }));
+    expect([...picker().options].map((o) => o.textContent)).toEqual(["Local", "Second"]);
+    fireEvent.change(picker(), { target: { value: "second" } });
+    expect(onEnv).toHaveBeenCalledWith("second");
+    rerender(panel({ status: status({ envs: TWO_ENVS, env: "second" }) }));
+    expect(screen.queryByRole("combobox")).toBe(null);
+    expect(screen.getByText("Second")).toBeTruthy();
+  });
+
+  it("shows a single environment as text and sends it along when none is chosen yet", () => {
     const onToggle = vi.fn();
-    render(panel({ status: status({ enabled: false, phase: "off", env: null }), onToggle }));
-    expect(picker().value).toBe("local");
-    fireEvent.click(toggle());
+    render(panel({ status: status({ ...OFF, env: null }), onToggle }));
+    expect(screen.queryByRole("combobox")).toBe(null);
+    expect(screen.getByText("Local")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn off" })).toBe(null);
+    fireEvent.click(button("Turn on"));
     expect(onToggle).toHaveBeenCalledWith({ enabled: true, env: "local" });
   });
 
   it("turns off without naming an environment", () => {
     const onToggle = vi.fn();
     render(panel({ onToggle }));
-    expect(toggle().getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(toggle());
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBe(null);
+    fireEvent.click(button("Turn off"));
     expect(onToggle).toHaveBeenCalledWith({ enabled: false });
   });
 
-  it("disables the switch while a request is pending", () => {
-    render(panel({ pending: true }));
-    expect(toggle()).toHaveProperty("disabled", true);
+  it("says what a pending request does and blocks a second one", () => {
+    const { rerender } = render(panel({ pending: "off" }));
+    expect(button("Turning off…")).toHaveProperty("disabled", true);
+    rerender(panel({ pending: "other" }));
+    expect(button("Turn off")).toHaveProperty("disabled", true);
+    rerender(panel({ status: status(OFF), pending: "on" }));
+    expect(button("Turning on…")).toHaveProperty("disabled", true);
   });
 
   it("limits the name to what the server takes", () => {
@@ -138,139 +149,54 @@ describe("GatewayPanel", () => {
     expect(onName.mock.calls).toEqual([["laptop"], ["tower"]]);
   });
 
-  it("shows a conversation with its title, state and link", () => {
+  it("links a conversation's title to Claude when it has an address", () => {
     render(panel({ status: status({ conversations: [
       conversation(), conversation({ sessionId: "s2", title: "Second", busy: true, url: null }),
     ] }) }));
-    expect(screen.getByText("Morning check")).toBeTruthy();
+    expect(screen.getByText("Second")).toBeTruthy();
     expect(screen.getByText("idle")).toBeTruthy();
     expect(screen.getByText("busy")).toBeTruthy();
-    const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(1);
-    expect(links[0]?.getAttribute("href")).toBe("https://claude.ai/code/session_1");
-    expect(links[0]?.getAttribute("target")).toBe("_blank");
-    expect(links[0]?.getAttribute("rel")).toBe("noopener noreferrer");
+    const link = screen.getByRole("link");
+    expect(link.textContent).toContain("Morning check");
+    expect(link.getAttribute("href")).toBe("https://claude.ai/code/session_1");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
-  it("asks before ending a conversation", () => {
+  it("lists busy conversations first and unused ones last", () => {
+    render(panel({ status: status({ conversations: [
+      conversation({ sessionId: "s1", title: "New conversation" }),
+      conversation({ sessionId: "s2", title: "Idle" }),
+      conversation({ sessionId: "s3", title: "Busy", busy: true }),
+    ] }) }));
+    expect(screen.getAllByRole("button", { name: /^Archive / }).map((b) => b.getAttribute("aria-label")))
+      .toEqual(["Archive Busy", "Archive Idle", "Archive New conversation"]);
+  });
+
+  it("tells how to reach the gateway until a conversation is in use", () => {
+    const hint = (): HTMLElement | null => screen.queryByText("On your phone: Claude app → Code → Devices → gateway.");
+    const { rerender } = render(panel());
+    expect(hint()).toBeTruthy();
+    rerender(panel({ status: status({ conversations: [conversation({ title: "New conversation" })] }) }));
+    expect(hint()).toBeTruthy();
+    rerender(panel({ status: status({ conversations: [conversation()] }) }));
+    expect(hint()).toBe(null);
+    rerender(panel({ status: status({ phase: "starting" }) }));
+    expect(hint()).toBe(null);
+  });
+
+  it("asks before archiving, with the focus on Cancel and back", () => {
     const onEnd = vi.fn();
     render(panel({ status: status({ conversations: [conversation()] }), onEnd }));
-    const end = (): HTMLElement => screen.getByRole("button", { name: "End and archive" });
-    fireEvent.click(end());
-    expect(screen.getByText("The conversation will stop and move to the archive.")).toBeTruthy();
+    fireEvent.click(button("Archive Morning check"));
+    expect(screen.getByText("Stop and archive?")).toBeTruthy();
+    expect(document.activeElement).toBe(button("Cancel"));
+    fireEvent.click(button("Cancel"));
+    expect(screen.queryByText("Stop and archive?")).toBe(null);
+    expect(document.activeElement).toBe(button("Archive Morning check"));
     expect(onEnd).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText(/will stop/)).toBe(null);
-    fireEvent.click(end());
-    fireEvent.click(end());
+    fireEvent.click(button("Archive Morning check"));
+    fireEvent.click(button("Archive"));
     expect(onEnd.mock.calls).toEqual([["s1"]]);
-  });
-});
-
-describe("SideRail gateway", () => {
-  const rail = (onOpen = vi.fn()): JSX.Element => <SideRail diagnostics={null} streamDown={false} attention={{}}
-    boards={[]} envs={{}} activeBoardId={null} showUnassigned={false} onOpen={onOpen} onFixIssues={vi.fn()} />;
-  const button = (): HTMLElement => screen.getByRole("button", { name: "Phone gateway" });
-  const flush = (ms = 0): Promise<void> => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-
-  it("stays closed until pressed, with no board selected", async () => {
-    vi.useFakeTimers();
-    const get = vi.spyOn(api.gateway, "get").mockResolvedValue(status({ phase: "waiting" }));
-    const onOpen = vi.fn();
-    render(rail(onOpen));
-    await flush(10_000);
-    expect(screen.queryByText("Waiting for you")).toBe(null);
-    expect(get).toHaveBeenCalledTimes(1);
-    fireEvent.click(button());
-    await flush();
-    expect(screen.getByText("Waiting for you")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open terminal" }));
-    expect(onOpen).toHaveBeenCalledWith("local", "w1:p1");
-  });
-
-  it("polls every 3 s only while the panel is open", async () => {
-    vi.useFakeTimers();
-    const get = vi.spyOn(api.gateway, "get").mockResolvedValue(status());
-    render(rail());
-    fireEvent.click(button());
-    await flush();
-    get.mockClear();
-    await flush(6000);
-    expect(get).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByTitle("Collapse"));
-    await flush(9000);
-    expect(get).toHaveBeenCalledTimes(2);
-  });
-
-  it("shows the server's message when an action is refused", async () => {
-    vi.useFakeTimers();
-    vi.spyOn(api.gateway, "get").mockResolvedValue(status());
-    const configure = vi.spyOn(api.gateway, "configure")
-      .mockRejectedValue(new ApiError("herdr does not answer", "conflict"));
-    render(rail());
-    fireEvent.click(button());
-    await flush();
-    fireEvent.click(toggle());
-    await flush(3000);
-    expect(configure).toHaveBeenCalledWith({ enabled: false });
-    expect(screen.getByRole("alert").textContent).toBe("herdr does not answer");
-  });
-
-  it("does not let a poll sent before an action undo its result", async () => {
-    vi.useFakeTimers();
-    const get = vi.spyOn(api.gateway, "get").mockResolvedValue(status());
-    vi.spyOn(api.gateway, "configure").mockResolvedValue(status({ enabled: false, phase: "off" }));
-    render(rail());
-    fireEvent.click(button());
-    await flush();
-    const late: ((s: GatewayStatus) => void)[] = [];
-    get.mockImplementation(() => new Promise((resolve) => { late.push(resolve); }));
-    await flush(3000);
-    fireEvent.click(toggle());
-    await flush();
-    await act(async () => { late[0]?.(status()); await Promise.resolve(); });
-    expect(toggle().getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("keeps the switch and End usable while only the name is saving", async () => {
-    vi.useFakeTimers();
-    vi.spyOn(api.gateway, "get").mockResolvedValue(status({ conversations: [conversation()] }));
-    const done: ((s: GatewayStatus) => void)[] = [];
-    vi.spyOn(api.gateway, "configure").mockImplementation(() => new Promise((resolve) => { done.push(resolve); }));
-    render(rail());
-    fireEvent.click(button());
-    await flush();
-    fireEvent.change(nameField(), { target: { value: "laptop" } });
-    fireEvent.blur(nameField());
-    expect(toggle()).toHaveProperty("disabled", false);
-    expect(screen.getByRole("button", { name: "End and archive" })).toHaveProperty("disabled", false);
-    fireEvent.click(toggle());
-    await act(async () => { done[0]?.(status()); await Promise.resolve(); });
-    await flush();
-    expect(toggle()).toHaveProperty("disabled", true);
-  });
-
-  it("forgets an action's error when the panel is opened again", async () => {
-    vi.useFakeTimers();
-    vi.spyOn(api.gateway, "get").mockResolvedValue(status());
-    vi.spyOn(api.gateway, "configure").mockRejectedValue(new ApiError("herdr does not answer", "conflict"));
-    render(rail());
-    fireEvent.click(button());
-    await flush();
-    fireEvent.click(toggle());
-    await flush();
-    expect(screen.getByRole("alert")).toBeTruthy();
-    fireEvent.click(button());
-    fireEvent.click(button());
-    await flush();
-    expect(screen.queryByRole("alert")).toBe(null);
-  });
-
-  it("hides the button when the server has no gateway", async () => {
-    vi.useFakeTimers();
-    vi.spyOn(api.gateway, "get").mockRejectedValue(new ApiError("no gateway", "unavailable"));
-    render(rail());
-    await flush();
-    expect(screen.queryByRole("button", { name: "Phone gateway" })).toBe(null);
   });
 });

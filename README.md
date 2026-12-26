@@ -1076,17 +1076,18 @@ It is verified with Claude Code 2.1.358 and herdr 0.8.2.
 - Sign the Claude app in to that same account. The gateway still reaches the sessions of every
   account corral manages.
 
-**Turning it on.** Use the switch in the side rail. Choose a local environment: its `spawnCommand`,
-and so its account, serves every conversation. You can also set the gateway's name (the machine's
-host name by default). New conversations are titled `<name> · <start of your first message>`, which
-tells several gateways apart. To change the environment, turn the gateway off first.
+**Turning it on.** Press the phone button in the side rail, then **Turn on**. If you have several
+local environments, choose one first: its `spawnCommand`, and so its account, serves every
+conversation. You can also set the gateway's name (the machine's host name by default). New
+conversations are titled `<name> · <start of your first message>`, which tells several gateways
+apart. To change the environment, turn the gateway off first.
 
 The first time, Claude Code asks whether you trust the gateway's folder (`$CORRAL_HOME/gateway`).
-The panel shows that it is waiting for you and links to the terminal where you answer. Do it once.
+The panel shows "Needs one answer" and links to the terminal where you answer. Do it once.
 Claude Code's question may name a wider folder: when `$CORRAL_HOME` is a git repository (corral makes
 it one), your answer also trusts that whole folder.
 
-The panel shows one of these states: off, starting, waiting for you, running, or not working (with
+The panel shows one of these states: off, starting, needs one answer, running, or not working (with
 the last lines of the server's screen).
 
 **What asks for your approval**
@@ -1117,9 +1118,9 @@ account's work must not reach another.
 **Conversations.** The gateway serves up to 8 at once. Start a new one for each topic: the state
 lives in corral, so nothing is lost. A conversation does not time out. Archive it in the app when
 you are done. While the gateway runs, the panel lists each conversation with its title, whether it
-is busy, a link that opens it in claude.ai/code, and an **End and archive** button.
+is busy, a link that opens it in claude.ai/code, and an **Archive** button.
 
-"End and archive" stops the conversation and moves it to the archive, as archiving in the app does.
+"Archive" stops the conversation and moves it to the archive, as archiving in the app does.
 It depends on how that Claude Code version behaves.
 
 The server opens one empty conversation by itself when it starts, so the count may start at 1.
