@@ -1,6 +1,6 @@
 {
   "name": "corral",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Kanban dashboard and control surface for Claude Code sessions running in herdr",
   "license": "MIT",
