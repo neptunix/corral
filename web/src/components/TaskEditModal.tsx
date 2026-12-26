@@ -8,7 +8,7 @@ import type { SpawnRequestBody } from "../lib/api";
 import { useHoldLayout } from "../lib/layout-hold";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 import type { LaunchMode, SpawnEnvOption } from "../lib/use-spawn-form";
-import { useSpawnForm } from "../lib/use-spawn-form";
+import { EMPTY_DESCRIPTION_WARNING, useSpawnForm } from "../lib/use-spawn-form";
 import { useVisualViewport } from "../lib/use-visual-viewport";
 import { overlayStyle } from "../lib/visual-viewport";
 
@@ -302,7 +302,7 @@ export function TaskEditModal({
           {taskError !== null && <p className="text-xs text-destructive">{taskError}</p>}
           {tab === "run" && spawn.error !== null && <p className="text-xs text-destructive whitespace-pre-wrap">{spawn.error}</p>}
           {tab === "run" && description.trim() === "" && (
-            <p className="text-xs text-warning">The description is empty — the session will start without a task to read.</p>
+            <p className="text-xs text-warning">{EMPTY_DESCRIPTION_WARNING}</p>
           )}
           <div className={`flex justify-between items-center gap-3 ${fullScreen ? "flex-wrap" : ""}`}>
             {confirmDelete

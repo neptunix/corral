@@ -11,15 +11,20 @@ interface Props {
 
 interface FieldProps {
   readonly form: SpawnForm;
+  /** Names the select where no visible label of its own does. */
+  readonly label?: string;
+  /** Replaces the desktop look. */
+  readonly className?: string;
 }
+
+const SELECT = "w-full bg-background border border-border rounded px-3 py-2 h-[38px] text-foreground text-sm";
 
 const REMOTE_CONTROL_HINT = "Connects this session outward to claude.ai, so it's reachable from a phone.";
 
-/** `label` names the select where no visible label of its own does. */
-export function EnvSelect({ form, label }: FieldProps & { readonly label?: string }): JSX.Element {
+export function EnvSelect({ form, label, className = SELECT }: FieldProps): JSX.Element {
   return (
     <select
-      className="w-full bg-background border border-border rounded px-3 py-2 h-[38px] text-foreground text-sm"
+      className={className}
       aria-label={label}
       value={form.env}
       onChange={(e) => { form.chooseEnv(e.target.value); }}
@@ -29,12 +34,15 @@ export function EnvSelect({ form, label }: FieldProps & { readonly label?: strin
   );
 }
 
-export function TargetSelect({ form, prefix = "" }: FieldProps & { readonly prefix?: string }): JSX.Element {
+export function TargetSelect({
+  form, label, prefix = "", className = `${SELECT} disabled:opacity-50 disabled:cursor-not-allowed`,
+}: FieldProps & { readonly prefix?: string }): JSX.Element {
   return (
     <>
       <select
         // Explicit colors override the native disabled greying, so dimming is spelled out (AssignToTaskModal.tsx:52).
-        className="w-full bg-background border border-border rounded px-3 py-2 h-[38px] text-foreground text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        className={className}
+        aria-label={label}
         value={form.target}
         onChange={(e) => { form.chooseTarget(e.target.value); }}
         disabled={form.targets.phase !== "ready" || form.noTargets}
@@ -66,10 +74,11 @@ export function TargetSelect({ form, prefix = "" }: FieldProps & { readonly pref
   );
 }
 
-export function ModelSelect({ form }: FieldProps): JSX.Element {
+export function ModelSelect({ form, label, className = SELECT }: FieldProps): JSX.Element {
   return (
     <select
-      className="w-full bg-background border border-border rounded px-3 py-2 h-[38px] text-foreground text-sm"
+      className={className}
+      aria-label={label}
       value={form.model}
       onChange={(e) => { form.chooseModel(e.target.value); }}
     >
@@ -79,7 +88,7 @@ export function ModelSelect({ form }: FieldProps): JSX.Element {
   );
 }
 
-export function StartCommandSelect({ form }: FieldProps): JSX.Element {
+export function StartCommandSelect({ form, label, className = SELECT }: FieldProps): JSX.Element {
   // No preview of the selected preset: its text is long and multi-line; the option's title holds it.
   const startCommandHint: JSX.Element = form.presets.length === 0
     ? <p className="text-xs text-muted-foreground mt-1">No start commands on this board — add them in Board settings → Start commands.</p>
@@ -88,13 +97,14 @@ export function StartCommandSelect({ form }: FieldProps): JSX.Element {
   return (
     <>
       <select
-        className="w-full bg-background border border-border rounded px-3 py-2 h-[38px] text-foreground text-sm"
+        className={className}
+        aria-label={label}
         // react-dom falls back to the FIRST option for an unknown value: keep "no command" first on desktop (test/spawn-form.test.tsx).
         value={form.sendsTask ? SEND_TASK : form.selectedPreset?.id ?? ""}
         onChange={(e) => { form.choosePreset(e.target.value === "" ? null : e.target.value); }}
       >
         {form.offersTask && <option value={SEND_TASK}>Send the task</option>}
-        <option value="">no command</option>
+        <option value="">{form.offersTask ? "No command" : "no command"}</option>
         {form.presets.map((p) => (
           // The full text is the hover title: the default is pre-selected, so the text behind the label is easy to miss.
           <option key={p.id} value={p.id} title={p.text}>{presetLabel(p)}</option>

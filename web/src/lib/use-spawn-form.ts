@@ -37,6 +37,8 @@ export const SPAWN_MODELS = ["", "sonnet", "opus", "fable"] as const;
 /** The start-command choice that sends the caller's `brief` instead. */
 export const SEND_TASK = "__send-task__";
 
+export const EMPTY_DESCRIPTION_WARNING = "The description is empty — the session will start without a task to read.";
+
 interface Args {
   readonly envs: readonly SpawnEnvOption[];
   readonly presets: readonly SpawnPreset[];
@@ -44,6 +46,8 @@ interface Args {
   readonly onSpawn: (body: SpawnRequestBody) => Promise<SessionLink>;
   readonly onSpawned: (link: SessionLink, mode: LaunchMode) => void;
   readonly brief?: string;
+  /** The start-command choice, where the caller keeps it. */
+  readonly choice?: { readonly id: string | null; readonly choose: (id: string | null) => void };
 }
 
 // "open" attaches a terminal to the new session; "background" leaves it to the card's session row.
@@ -80,7 +84,7 @@ export interface SpawnForm {
  * else entirely — TaskEditModal keeps it in the modal footer, where it is always on screen and can
  * never be mistaken for Save.
  */
-export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawned, brief }: Args): SpawnForm {
+export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawned, brief, choice }: Args): SpawnForm {
   // Read once per mount. Only an EXPLICIT pick writes back (below), so a fallback applied because a
   // remembered env or space is momentarily gone never clobbers the memory.
   const prefs = useMemo(() => readSpawnPrefs(), []);
@@ -104,7 +108,8 @@ export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawne
   const [targets, setTargets] = useState<TargetsState>({ phase: "loading" });
   const [selectedTarget, setSelectedTarget] = useState<string>(""); // a workspaceId (join) or "new:<repo>" (create)
   const [spawnError, setSpawnError] = useState<string | null>(null);
-  const [presetId, setPresetId] = useState<string | null>(defaultPresetId);
+  const [ownPresetId, setOwnPresetId] = useState<string | null>(defaultPresetId);
+  const presetId = choice === undefined ? ownPresetId : choice.id;
   const selectedPreset = presets.find((p) => p.id === presetId) ?? null;
   const envReachable = envs.find((e) => e.id === spawnEnv)?.reachable ?? true;
   const offersTask = brief !== undefined;
@@ -213,7 +218,7 @@ export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawne
     selectedPreset,
     offersTask,
     sendsTask,
-    choosePreset: setPresetId,
+    choosePreset: choice?.choose ?? setOwnPresetId,
     remoteControl: spawnRemoteControl,
     setRemoteControl: chooseRemoteControl,
     canSpawn,

@@ -11,6 +11,7 @@ afterEach(() => { window.sessionStorage.clear(); window.localStorage.clear(); vi
 const filled = {
   title: "Суп", description: "сварить", boardId: "b1", createdTaskId: "t1",
   saved: { title: "Суп", description: "сварить" },
+  command: { boardId: "b1", choice: "" }, pending: "spawn" as const,
 };
 
 describe("new form store", () => {

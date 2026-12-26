@@ -13,13 +13,30 @@ const LOST = {
 } as const;
 const GONE = "This card is no longer on this board. Tap Start over to make a new one.";
 
+interface CardText {
+  readonly title: string;
+  readonly description: string;
+}
+
+/** The message a new session is sent in place of a start command. */
+export function taskBrief({ title, description }: CardText): string {
+  return description.trim() === "" ? title.trim() : `${title.trim()}\n\n${description}`;
+}
+
+async function readCard(boardId: string, taskId: string) {
+  const state = BoardStateSchema.parse(await api.state(boardId));
+  return state.tasks.find((t) => t.id === taskId);
+}
+
 export interface NewSession {
   readonly draft: NewForm;
   readonly busy: boolean;
   readonly error: string | null;
   /** Started while the operator was elsewhere, so no terminal opened by itself. */
   readonly started: OpenSession | null;
-  readonly edit: (patch: Partial<Pick<NewForm, "title" | "description" | "boardId">>) => void;
+  readonly edit: (patch: Partial<Pick<NewForm, "title" | "description" | "boardId" | "command">>) => void;
+  /** Takes the card's current text for the fields not edited here. */
+  readonly refreshCard: () => void;
   readonly startOver: () => void;
   /** Creates or updates the card, then returns its live session or a new one. */
   readonly run: (boardId: string, body: SpawnRequestBody) => Promise<SessionLink>;
@@ -35,7 +52,8 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   const draftRef = useRef(draft);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  // A reload forgets the failure, not that a reply is owed.
+  const [error, setError] = useState<string | null>(() => (draft.pending === null ? null : LOST[draft.pending]));
   const [started, setStarted] = useState<OpenSession | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -50,12 +68,41 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
     setDraft(draftRef.current);
   }, []);
 
+  // The next card starts on the same board.
   const clear = useCallback((): void => {
     clearNewForm();
-    draftRef.current = EMPTY_NEW_FORM;
-    setDraft(EMPTY_NEW_FORM);
+    draftRef.current = { ...EMPTY_NEW_FORM, boardId: draftRef.current.boardId };
+    setDraft(draftRef.current);
     setError(null);
   }, []);
+
+  const adopt = useCallback((card: CardText): void => {
+    const { title, description, saved } = draftRef.current;
+    if (saved === null) return;
+    const ownTitle = title.trim() !== saved.title;
+    const ownDescription = description !== saved.description;
+    save({
+      title: ownTitle ? title : card.title,
+      description: ownDescription ? description : card.description,
+      saved: {
+        title: ownTitle ? saved.title : card.title.trim(),
+        description: ownDescription ? saved.description : card.description,
+      },
+    });
+  }, [save]);
+
+  const refreshCard = useCallback((): void => {
+    const { boardId, createdTaskId } = draftRef.current;
+    if (boardId === null || createdTaskId === null || busyRef.current) return;
+    readCard(boardId, createdTaskId)
+      .then((card) => {
+        // A start or Start over since the request makes the reply stale.
+        if (card !== undefined && !busyRef.current && draftRef.current.createdTaskId === createdTaskId) adopt(card);
+      })
+      .catch((err: unknown) => {
+        console.warn("[corral] card read failed; the retry reads it again", err instanceof Error ? err.message : String(err));
+      });
+  }, [adopt]);
 
   const hold = useCallback((): void => {
     if (!busyRef.current || top()?.kind === "starting") return;
@@ -76,15 +123,21 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
     setStarted(null);
     hold();
     let lost: string = LOST.create;
-    const { title, description, createdTaskId, saved } = draftRef.current;
-    const text = { title: title.trim(), description };
+    const written = (): CardText => ({ title: draftRef.current.title.trim(), description: draftRef.current.description });
     try {
-      let taskId = createdTaskId;
+      let taskId = draftRef.current.createdTaskId;
       if (taskId === null) {
+        const text = written();
+        save({ pending: "create" });
         taskId = (await api.tasks.create(boardId, text)).id;
-        save({ boardId, createdTaskId: taskId, saved: text });
+        save({ boardId, createdTaskId: taskId, saved: text, pending: null });
       } else {
         lost = LOST.card;
+        const card = await readCard(boardId, taskId);
+        if (card === undefined) throw new ApiError(GONE, "not_found");
+        adopt(card);
+        const text = written();
+        const { saved } = draftRef.current;
         const patch = {
           ...(text.title === saved?.title ? {} : { title: text.title }),
           ...(text.description === saved?.description ? {} : { description: text.description }),
@@ -93,18 +146,19 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
           await api.tasks.update(boardId, taskId, patch);
           save({ saved: text });
         }
-        const state = BoardStateSchema.parse(await api.state(boardId));
-        const card = state.tasks.find((t) => t.id === taskId);
-        if (card === undefined) throw new ApiError(GONE, "not_found");
         const live = card.sessions.filter(isLiveLink).at(-1);
         if (live !== undefined) return live;
       }
       lost = LOST.spawn;
-      return await api.tasks.spawn(boardId, taskId, body);
+      save({ pending: "spawn" });
+      return await api.tasks.spawn(boardId, taskId, body.brief === undefined ? body : { ...body, brief: taskBrief(written()) });
     } catch (err) {
       // No code means the answer is not corral's own.
-      if (!(err instanceof ApiError) || err.code === null) setError(lost);
-      else setError(err.code === "not_found" && draftRef.current.createdTaskId !== null ? GONE : err.message);
+      const refused = err instanceof ApiError && err.code !== null ? err : null;
+      // Refusing a read or an update says nothing about an earlier spawn.
+      if (refused !== null && lost !== LOST.card) save({ pending: null });
+      if (refused === null) setError(lost);
+      else setError(refused.code === "not_found" && draftRef.current.createdTaskId !== null ? GONE : refused.message);
       release();
       if (mounted.current) drop("starting");
       throw err;
@@ -126,7 +180,7 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   }
 
   return {
-    draft, busy, error, started, run, opened, hold,
+    draft, busy, error, started, run, opened, hold, refreshCard,
     edit: save,
     startOver: () => {
       clear();

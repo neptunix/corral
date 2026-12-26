@@ -1,13 +1,13 @@
-import type { BoardFrame } from "@shared/board-schema";
-import { useState, type JSX, type ReactNode } from "react";
+import { presetLabel, type BoardFrame } from "@shared/board-schema";
+import { useEffect, useState, type JSX, type ReactNode } from "react";
 
-import type { NewSession } from "./use-new-session";
+import { taskBrief, type NewSession } from "./use-new-session";
 import type { PhoneData } from "./use-phone-data";
 import type { Layer } from "./use-phone-nav";
 import { EnvSelect, ModelSelect, RemoteControlToggle, StartCommandSelect, TargetSelect } from "../components/SpawnFields";
 import { readNewBoard, rememberNewBoard } from "../lib/new-form-store";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
-import { SEND_TASK, useSpawnForm, type SpawnEnvOption } from "../lib/use-spawn-form";
+import { EMPTY_DESCRIPTION_WARNING, SEND_TASK, useSpawnForm, type SpawnEnvOption } from "../lib/use-spawn-form";
 
 const LABEL = "mb-1 block text-xs text-muted-foreground";
 const INPUT = "w-full min-w-0 rounded border border-border bg-card px-3 py-2 text-foreground disabled:opacity-50";
@@ -19,10 +19,12 @@ interface Props {
   readonly session: NewSession;
   /** The board last viewed. */
   readonly viewed: string | null;
+  /** A layer is over the screen. */
+  readonly covered: boolean;
   readonly onPush: (layer: Layer) => void;
 }
 
-export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element {
+export function NewScreen({ data, session, viewed, covered, onPush }: Props): JSX.Element {
   const { draft, busy, edit } = session;
   const [remembered] = useState(readNewBoard);
   const [options, setOptions] = useState(false);
@@ -32,6 +34,13 @@ export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element
   const board = locked ? find(draft.boardId) : find(draft.boardId) ?? find(remembered) ?? find(viewed) ?? data.boards[0];
   const envs = Object.entries(data.global?.envs ?? {})
     .map(([id, e]) => ({ id, label: e.label ?? id, reachable: e.reachable }));
+
+  const { refresh } = data;
+  // Board defaults may have changed since the list was read.
+  useEffect(() => { refresh(); }, [refresh]);
+  const { refreshCard } = session;
+  // Open card may have changed the text.
+  useEffect(() => { if (!covered) refreshCard(); }, [covered, refreshCard]);
 
   return (
     <div className={`flex min-h-full min-w-0 flex-col ${TOUCH_TARGETS}`}>
@@ -46,13 +55,13 @@ export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element
           <textarea id="new-what" rows={5} className={`${INPUT} resize-none`} value={draft.description} disabled={busy}
                     onChange={(e) => { edit({ description: e.target.value }); }} />
           {draft.description.trim() === "" && (
-            <p className="text-xs text-warning">The description is empty — the session will start without a task to read.</p>
+            <p className="text-xs text-warning">{EMPTY_DESCRIPTION_WARNING}</p>
           )}
         </div>
         <div>
           <label htmlFor="new-board" className={LABEL}>Board</label>
           <select id="new-board" className={INPUT} value={board?.id ?? ""} disabled={busy || locked}
-                  onChange={(e) => { rememberNewBoard(e.target.value); edit({ boardId: e.target.value }); }}>
+                  onChange={(e) => { rememberNewBoard(e.target.value); edit({ boardId: e.target.value, command: null }); }}>
             {data.boards.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
         </div>
@@ -71,6 +80,7 @@ export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element
           ) : data.boardsLoaded && (
             <p className="text-sm text-muted-foreground">{locked ? "The board of this card is gone." : "No boards"}</p>
           )}
+          <Notices session={session} />
           {locked && <button type="button" onClick={session.startOver} disabled={busy} className={SECONDARY}>Start over</button>}
           <button type="button" disabled className={START}>Start</button>
         </Footer>
@@ -85,6 +95,23 @@ function Footer({ children }: { readonly children: ReactNode }): JSX.Element {
   );
 }
 
+function Notices({ session }: { readonly session: NewSession }): JSX.Element {
+  const { error, started } = session;
+  return (
+    <>
+      {error !== null && (
+        <p role="alert" className="max-h-24 overflow-y-auto whitespace-pre-wrap text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>
+      )}
+      {started !== null && (
+        <div className="flex min-w-0 items-center gap-2">
+          <p role="status" className="min-w-0 flex-1 truncate text-sm">Started: {started.title}</p>
+          <button type="button" onClick={session.openStarted} className={SECONDARY}>Open terminal</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 interface SectionProps {
   readonly board: BoardFrame;
   readonly envs: readonly SpawnEnvOption[];
@@ -95,13 +122,22 @@ interface SectionProps {
 }
 
 function SpawnSection({ board, envs, session, options, onToggle, onPush }: SectionProps): JSX.Element {
-  const { draft, busy, error, started } = session;
+  const { draft, busy } = session;
   const title = draft.title.trim();
+  const preset = board.spawnPresets.find((p) => p.id === board.defaultSpawnPresetId);
+  const fallback = preset?.id ?? SEND_TASK;
+  const picked = draft.command?.boardId === board.id ? draft.command.choice : null;
+  const known = picked === "" || picked === SEND_TASK || board.spawnPresets.some((p) => p.id === picked);
+  const dropped = picked !== null && !known;
   const form = useSpawnForm({
     envs,
     presets: board.spawnPresets,
-    defaultPresetId: board.spawnPresets.find((p) => p.id === board.defaultSpawnPresetId)?.id ?? SEND_TASK,
-    brief: draft.description.trim() === "" ? title : `${title}\n\n${draft.description}`,
+    defaultPresetId: fallback,
+    choice: {
+      id: picked === null || !known ? fallback : picked === "" ? null : picked,
+      choose: (id) => { session.edit({ command: { boardId: board.id, choice: id ?? "" } }); },
+    },
+    brief: taskBrief(draft),
     onSpawn: (body) => session.run(board.id, body),
     onSpawned: session.opened,
   });
@@ -113,8 +149,8 @@ function SpawnSection({ board, envs, session, options, onToggle, onPush }: Secti
       <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3 px-4 pb-2">
         <div className="min-w-0">
           <label className={LABEL}>Where it runs</label>
-          {envs.length > 1 && <div className="mb-2"><EnvSelect form={form} label="Environment" /></div>}
-          <TargetSelect form={form} prefix={envName === undefined ? "" : `${envName} · `} />
+          {envs.length > 1 && <div className="mb-2"><EnvSelect form={form} label="Environment" className={INPUT} /></div>}
+          <TargetSelect form={form} label="Where it runs" className={INPUT} prefix={envName === undefined ? "" : `${envName} · `} />
         </div>
         <button type="button" onClick={onToggle} aria-expanded={options}
                 className="flex w-full items-center justify-between text-sm text-muted-foreground">
@@ -124,26 +160,23 @@ function SpawnSection({ board, envs, session, options, onToggle, onPush }: Secti
           <>
             <div className="min-w-0">
               <label className={LABEL}>Model</label>
-              <ModelSelect form={form} />
+              <ModelSelect form={form} label="Model" className={INPUT} />
             </div>
             <div className="min-w-0">
               <label className={LABEL}>Start command</label>
-              <StartCommandSelect form={form} />
+              <StartCommandSelect form={form} label="Start command" className={INPUT} />
             </div>
             <RemoteControlToggle form={form} />
           </>
         )}
       </fieldset>
       <Footer>
-        {error !== null && (
-          <p role="alert" className="max-h-24 overflow-y-auto whitespace-pre-wrap text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>
+        {dropped && (
+          <p className="text-sm text-warning [overflow-wrap:anywhere]">
+            The start command you chose is no longer on this board. Start will use: {preset === undefined ? "Send the task" : presetLabel(preset)}.
+          </p>
         )}
-        {started !== null && (
-          <div className="flex min-w-0 items-center gap-2">
-            <p role="status" className="min-w-0 flex-1 truncate text-sm">Started: {started.title}</p>
-            <button type="button" onClick={session.openStarted} className={SECONDARY}>Open terminal</button>
-          </div>
-        )}
+        <Notices session={session} />
         {taskId !== null && (
           <div className="flex gap-2">
             <button type="button" disabled={busy} className={`flex-1 ${SECONDARY}`}
