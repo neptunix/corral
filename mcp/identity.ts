@@ -68,3 +68,16 @@ export function createIdentity(client: CorralClient, ctx: HerdrContext): Identit
     },
   };
 }
+
+/** An explicit registration choice, so it outranks an inherited pane. */
+export function isOperator(env: NodeJS.ProcessEnv): boolean {
+  return env.CORRAL_OPERATOR === "1";
+}
+
+/** An operator session is no pane and holds no card, so anything defaulting to "mine" is refused. */
+export function createOperatorIdentity(): Identity {
+  const refuse = (): Promise<never> => Promise.reject(
+    new CorralError("operator", "this is an operator session with no card of its own — pass boardId and taskId"),
+  );
+  return { load: refuse, requireCard: refuse };
+}

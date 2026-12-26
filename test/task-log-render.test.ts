@@ -59,6 +59,8 @@ function stub(over: Partial<CorralClient>): CorralClient {
     spawn: async () => { throw new Error("unused"); },
     closeSession: async () => undefined,
     spawnTargets: async () => [],
+    readPane: async () => { throw new Error("unused"); },
+    resumeSession: async () => { throw new Error("unused"); },
     ...over,
   };
 }

@@ -31,6 +31,8 @@ you work on, and lets you respond in place.
   seeing into a badge; a real problem opens the panel once, everything else stays one click
   away. **Fix issues** turns that into a spawned session: an ad-hoc card pre-filled with the
   outstanding problems, ready for the `corral-doctor` skill to work through (see below).
+- **Phone gateway** — off by default. See and start your sessions from the Claude app on a phone
+  (see [Phone gateway](#phone-gateway)).
 
 ## Quick start
 
@@ -45,7 +47,8 @@ nothing and log nothing: the cards just show no metrics, which is indistinguisha
 data yet" — and corral's own self-diagnostics report a missing `jq` as a fatal verdict. corral
 appends `--name` (and, when chosen, `--model` / `--remote-control`) to every
 non-resume launch; this has only been verified against Claude Code 2.1.232 — an older CLI
-lacking one of these flags will fail the launch visibly in the pane. The cross-session messaging
+lacking one of these flags will fail the launch visibly in the pane. A resume gets only
+`--remote-control`, when it asks for it; the 2.1.232 check does not cover that. The cross-session messaging
 the corral skill describes was verified on that same build; per the Claude Code changelog it landed
 in 2.1.224, which is older than anything available here to check against.
 
@@ -120,9 +123,10 @@ on another site may be able to open the terminal using your sign-in.
 ## On a phone
 
 The same page has a phone layout. You get it on screens up to 639 px wide, and on touch screens up
-to 500 px high (a phone turned sideways). A narrow window on a computer gets it too. corral itself
-offers no way in from another device: it listens on loopback only and has no login — read
-[Security model](#security-model) and the paragraph on reverse proxies above before changing that.
+to 500 px high (a phone turned sideways). A narrow window on a computer gets it too. This page
+cannot be opened from another device as it is: corral listens on loopback only and has no login —
+read [Security model](#security-model) and the paragraph on reverse proxies above before changing
+that. The [phone gateway](#phone-gateway) needs none of this, because it works through the Claude app.
 
 The bottom bar has three entries:
 
@@ -539,8 +543,8 @@ Each entry describes one place corral can see and spawn sessions into:
   example below uses. herdr's own auto-resume does not know about it — turn that off (see
   [Running herdr](#keep-it-running)).
   corral now appends `--name <session-name>` — plus `--model <model>` and `--remote-control
-  <session-name>` when those are chosen — to every launch except `--resume`, so the command **must
-  forward its arguments**. The `exec … claude "$@"` wrapper shown under *Multiple Claude accounts* below
+  <session-name>` when those are chosen — to every launch except `--resume` (a resume gets only
+  `--remote-control`, when asked), so the command **must forward its arguments**. The `exec … claude "$@"` wrapper shown under *Multiple Claude accounts* below
   already does. One that hard-codes its arguments drops the flags: the session starts, but with Claude's
   auto-generated name, the last-used model and no Remote Control.
 - `mcpSocket` (remote only, optional) — an absolute path on the REMOTE box where corral forwards an
@@ -824,6 +828,12 @@ The dirs you install into must match each environment's `claudeConfigDirs` in
 - **All herdr/SSH calls use `execFile` with argument arrays** — no shell string
   interpolation; remote commands quote user tokens with `shell-quote`.
 - **Environments are trusted startup config** — never writable through the API.
+- **The [phone gateway](#phone-gateway) is the one way in that corral itself provides**, and it is off
+  by default. While it is on, whoever uses its Claude account can read your sessions' screens and
+  edit cards, and can start, resume and close sessions after approving each action. The approvals
+  are Claude Code permission rules that corral writes; the corral server does not enforce them.
+  Whoever uses that account also has a Claude Code session with that account's shell access on this
+  machine, so the approvals do not limit everything it can do.
 - **Outbound traffic is nameable** — `ssh` to whichever remote environments you configured is
   inherent to using them and has no switch; on top of that, two optional checks can be turned off
   independently: the self-diagnostics remote probe's own SSH round (`REMOTE_PROBE_ENABLED`), and
@@ -928,7 +938,7 @@ process, not the hook, since the hook inherits the pane's shell directly rather 
 flag. Exporting `HERDR_DASH_PORT` (or `CORRAL_URL`) **in the shell where Claude starts** reaches
 both, because both are children of that shell.
 
-The ten tools:
+The ten tools a session in a pane gets (the [phone gateway](#phone-gateway) has its own set):
 
 - `corral_whoami` — this session's pane/tab/workspace, Claude session id, model/context/cost, and its bound task card; call it first.
 - `corral_fleet` — one bounded line per session across every environment, for cross-session triage. `boardId` and `taskId` narrow it to the sessions on one card, `boardId` alone to one board; `offset` pages past `limit`.
@@ -943,7 +953,8 @@ The ten tools:
 
 Every tool refuses an argument it does not declare, rather than dropping it and acting on the caller's own card or pane.
 
-The server registers **no tools outside herdr** — launched with `HERDR_ENV`/`HERDR_PANE_ID` unset,
+Apart from the phone gateway (`CORRAL_OPERATOR=1`), the server registers **no tools outside
+herdr** — launched with `HERDR_ENV`/`HERDR_PANE_ID` unset,
 it connects but declares no tool capability at all, so a non-herdr session sees no corral tools and
 pays nothing for the connection. (Because the capability is absent rather than empty, a `tools/list`
 sent anyway comes back `Method not found` — expected, not a fault.) Installing it at user scope is
@@ -1096,6 +1107,87 @@ name only over Remote Control — and it only becomes visible to you if the sess
 addressing has Remote Control on too: with it off locally, no other machine appears in `ListAgents`. `corral_fleet` marks a remote-environment session that has it off as
 `rc: off`. Without it, a cross-machine session is still visible in corral and still spawnable; it
 just cannot be messaged.
+
+## Phone gateway
+
+The gateway lets you see and start your corral sessions from the Claude app on a phone: the Code
+tab, under Devices. It is a Claude Code Remote Control server that corral runs for you in its own
+herdr workspace. Each conversation you open on it is a dispatcher that works with your boards and
+sessions through corral's tools. It is off by default.
+
+It is verified with Claude Code 2.1.358 and herdr 0.8.2.
+
+**Before you turn it on**
+
+- Register corral's [MCP server](#mcp-server) under the name `corral`, at user scope, for the
+  account the gateway will use. The gateway's conversations have no other way to reach corral.
+- Sign the Claude app in to that same account. The gateway still reaches the sessions of every
+  account corral manages.
+
+**Turning it on.** Press the phone button in the side rail, then **Turn on**. If you have several
+local environments, choose one first: its `spawnCommand`, and so its account, serves every
+conversation. You can also set the gateway's name (the machine's host name by default). New
+conversations are titled `<name> · <start of your first message>`, which tells several gateways
+apart. To change the environment, turn the gateway off first.
+
+The first time, Claude Code asks whether you trust the gateway's folder (`$CORRAL_HOME/gateway`).
+The panel shows "Needs one answer" and links to the terminal where you answer. Do it once.
+Claude Code's question may name a wider folder: when `$CORRAL_HOME` is a git repository (corral makes
+it one), your answer also trusts that whole folder.
+
+The panel shows one of these states: off, starting, needs one answer, running, or not working (with
+the last lines of the server's screen).
+
+**What asks for your approval**
+
+| Without asking | Asks on the phone first |
+|---|---|
+| list boards, environments and repositories; read boards, cards and the fleet | start a session |
+| read the last lines of a session's screen (at most 60) | resume a session |
+| create and edit cards, add log notes | close a session |
+| | move a card into a closing column |
+
+Only sessions linked to a card can be closed or resumed. The tools are `corral_overview`,
+`corral_board_read`, `corral_task_read`, `corral_fleet`, `corral_session_read`,
+`corral_task_create`, `corral_task_update`, `corral_task_log`, and, with approval,
+`corral_task_close`, `corral_spawn`, `corral_session_resume` and `corral_session_close`.
+
+The approvals cover corral's tools only. A conversation is an ordinary Claude Code session, so its
+shell and file tools follow that account's own permission settings. It is told to work only through
+corral, but that is an instruction and not a restriction.
+
+Sessions started or resumed from the phone have Remote Control on by default. One on the gateway's
+account can be opened in the app directly; you reach any other through the gateway.
+
+**Where your text goes.** Card text and screen text from the sessions of **every** account enter the
+conversations of the gateway's account, and are stored there. Do not turn the gateway on if one
+account's work must not reach another.
+
+**Conversations.** The gateway serves up to 8 at once. Start a new one for each topic: the state
+lives in corral, so nothing is lost. A conversation does not time out. Archive it in the app when
+you are done. While the gateway runs, the panel lists each conversation with its title, whether it
+is busy, a link that opens it in claude.ai/code, and an **Archive** button.
+
+"Archive" stops the conversation and moves it to the archive, as archiving in the app does.
+It depends on how that Claude Code version behaves.
+
+The server opens one empty conversation by itself when it starts, so the count may start at 1.
+
+**When things stop**
+
+- A sleeping or powered-off computer cannot be reached.
+- corral starts a server that has exited again, at most once a minute. A conversation that was open
+  before may not come back.
+- A server that keeps exiting shows mostly as "Starting", with its last lines and the time of the
+  next attempt.
+- A server that is still running but shows an unexpected screen is reported as not working and is
+  not restarted. Look at its terminal.
+- Stopping corral leaves the server running; corral takes it over at its next start. Nothing
+  restarts it while corral is down.
+- Turning the gateway off stops the server and ends its conversations, but leaves them unarchived
+  in the app.
+
+The gateway's own pane does not appear on the board, in Unassigned or in the fleet.
 
 ## Architecture (short version)
 

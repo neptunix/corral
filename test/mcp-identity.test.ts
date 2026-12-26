@@ -35,6 +35,8 @@ function client(body: WhoamiResponse, counter?: { n: number }): CorralClient {
     spawn: async () => ({ env: "work-local", paneId: "w1:p2", name: "n", workspaceLabel: "repo", cwdSnapshot: "/repo", idempotent: false }),
     closeSession: async () => undefined,
     spawnTargets: async () => [],
+    readPane: async () => { throw new Error("unused"); },
+    resumeSession: async () => { throw new Error("unused"); },
   };
   return stub;
 }

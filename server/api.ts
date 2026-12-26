@@ -39,12 +39,15 @@ import { syncClaudeThemeBase, syncRemoteClaudeThemeBase, ThemeModeSchema } from 
 import type { DiagnosticsStore } from "./diagnostics-store.ts";
 import { enrichTask } from "./enrich.ts";
 import type { FleetRestore } from "./fleet-restore.ts";
-import { closePane, listWorkspaces, paneIdentity, readPane, type ReadFn, UUID_RE } from "./herdr.ts";
+import type { GatewayManager } from "./gateway/manager.ts";
+import { type GatewayConversationIo, mountGatewayRoutes } from "./gateway/routes.ts";
+import { closePane, listSessions, listWorkspaces, paneIdentity, readPane, type ReadFn, UUID_RE } from "./herdr.ts";
 import { isLoopbackHost } from "./host-guard.ts";
 import { buildLiveIndex } from "./live-resolve.ts";
 import type { Poller } from "./poller.ts";
 import { buildRecent, countWaiting } from "./recent.ts";
 import { writeRemoteFile } from "./remote-write.ts";
+import { createResumeGuard, type ResumeGuard } from "./resume-guard.ts";
 import { isSessionBound, linkBindsSession, resolveLinkIndex } from "./session-binding.ts";
 import { composeSessionName, fallbackNamePrefix, NAME_MAX, sanitizeSlug, slugify, SpawnRefused } from "./spawn.ts";
 import type { SpawnOpts, SpawnResult } from "./spawn.ts";
@@ -185,14 +188,17 @@ const EditTaskBodySchema = PatchTaskBodySchema.extend({ baseRev: z.string().opti
  * `kind` is restricted to `note` for now: every other kind is a system event corral stamps itself on
  * the route that caused it, so accepting one here would let a session forge a lifecycle line.
  */
-const AppendLogBodySchema = z.object({
+const NoteShape = {
   kind: LogKindSchema.extract(["note"]),
   // The length cap is applied below with a message that says by how much, not here as a schema
   // bound; the min() is what makes "wrote nothing" an error instead of an entry saying nothing.
   text: z.string().trim().min(1),
-  env: z.string(),
-  paneId: z.string(),
-});
+};
+// `never` keeps the two writers exclusive: a mixed body matches neither.
+const AppendLogBodySchema = z.union([
+  z.object({ ...NoteShape, env: z.string(), paneId: z.string(), source: z.never().optional() }),
+  z.object({ ...NoteShape, source: z.literal("operator"), env: z.never().optional(), paneId: z.never().optional() }),
+]);
 
 const AttachBodySchema = z.object({
   env: z.string(),
@@ -236,6 +242,15 @@ const FromSessionBodySchema = z.object({
   cwdSnapshot: z.string().default(""),
 });
 
+const ResumeBodySchema = z.object({ remoteControl: z.boolean().optional() });
+
+// An empty body reads as {}; invalid JSON as undefined, which every body schema rejects.
+async function optionalJson(c: Context): Promise<unknown> {
+  const text = await c.req.text();
+  if (text === "") return {};
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
 export function createApi(opts: {
   poller: Poller;
   envs: readonly HerdrEnv[];
@@ -258,17 +273,23 @@ export function createApi(opts: {
   briefRoot?: string; // spawn-brief root (injectable so tests write to a scratch dir)
   briefCleanupDelayMs?: number; // injectable so the post-spawn brief unlink is testable without a real wait
   fleetRestore?: FleetRestore;
+  resumeGuard?: ResumeGuard;
+  listFresh?: (env: HerdrEnv) => Promise<SessionRow[]>; // uncached listing: the snapshot lags a resume
   // Self-diagnostics. OPTIONAL, like every option above: a harness (or a build with the sweep off) that
   // wires neither still serves frames, with an EMPTY snapshot — `answered: []`, which reads as "nothing
   // has looked", never as "all clear" — and both diagnostics routes answer 503.
   diagnostics?: DiagnosticsStore;
   refreshDiagnostics?: () => Promise<void>;
+  gateway?: GatewayManager; // unwired → the gateway routes answer 503
+  gatewayConversations?: GatewayConversationIo; // injectable so tests run no ps and signal nothing
 }): Hono {
   const read = opts.read ?? readPane;
   const listWs = opts.listWorkspaces ?? listWorkspaces;
   const lastActivity = opts.lastActivity ?? readLastActivity;
   const sessionCwd = opts.sessionCwd ?? readSessionCwd;
   const closePaneFn = opts.closePaneFn ?? closePane;
+  const resumeGuard = opts.resumeGuard ?? createResumeGuard();
+  const listFresh = opts.listFresh ?? listSessions;
   const paneLookup = opts.paneIdentityFn ?? paneIdentity;
   const closeDeferMs = opts.closeDeferMs ?? CLOSE_DEFER_MS;
   const spawnTimeoutMs = opts.spawnTimeoutMs ?? SPAWN_TIMEOUT_MS;
@@ -314,6 +335,8 @@ export function createApi(opts: {
   });
 
   app.get("/api/health", (c) => c.json({ ok: true }));
+
+  mountGatewayRoutes(app, { gateway: opts.gateway, conversations: opts.gatewayConversations });
 
   // A remote that cannot be reached is logged and skipped so it never fails the toggle.
   app.post("/api/theme", async (c) => {
@@ -886,19 +909,20 @@ export function createApi(opts: {
     if (!BID_RE.test(bid)) return c.json({ error: { code: "validation", message: "bad boardId" } }, 400);
     const tid = c.req.param("tid");
     if (!TID_RE.test(tid)) return c.json({ error: { code: "validation", message: "bad taskId" } }, 400);
-    const { kind, text, env, paneId } = parsed.data;
+    const { kind, text } = parsed.data;
+    const pane = parsed.data.source === undefined ? { env: parsed.data.env, paneId: parsed.data.paneId } : null;
     // Refused, not truncated: a note is a thought, and a cut one loses its conclusion. The overage
     // is named so the writer can shorten by that much and log again.
     if (text.length > LOG_ENTRY_TEXT_MAX) {
       return c.json({ error: { code: "too_long", message: logTooLong(text.length) } }, 400);
     }
-    if (!opts.envs.find((e) => e.id === env)) {
+    if (pane !== null && !opts.envs.find((e) => e.id === pane.env)) {
       return c.json({ error: { code: "validation", message: "unknown env" } }, 400);
     }
     // The same guard the neighbouring body routes apply (attach, detach). Nothing here does more than
     // a snapshot lookup with it, but an exception to that discipline is an exception someone has to
     // explain later.
-    if (!PANE_RE.test(paneId)) {
+    if (pane !== null && !PANE_RE.test(pane.paneId)) {
       return c.json({ error: { code: "validation", message: "bad paneId" } }, 400);
     }
     const sessions = opts.poller.getSnapshot().sessions;
@@ -915,7 +939,7 @@ export function createApi(opts: {
       if (old === undefined) return { board: existing, result: "not_found" };
       // Resolved from the fleet INSIDE the lock: the writer may be bound to any card, but a card
       // deleted between the read and the write is a 404 rather than a silent write.
-      const source = resolveLogSource(old, allBoards, { env, paneId }, sessions);
+      const source = pane === null ? "operator" : resolveLogSource(old, allBoards, pane, sessions);
       if (source === null) return { board: existing, result: "not_bound" };
       // Stamped INSIDE the lock, beside the append it belongs to. Read before it, two requests that
       // queue on the mutex can be stored in an order their own timestamps contradict — and
@@ -1100,8 +1124,15 @@ export function createApi(opts: {
     // ?sid picks one of possibly-several same-pane links; absent → paneId resolution + churn-heal.
     const sid = c.req.query("sid") ?? null;
     if (sid !== null && !UUID_RE.test(sid)) return c.json({ error: { code: "validation", message: "bad sid" } }, 400);
-    const key = `${env.id}:${paneId}`;
-    const liveRow = opts.poller.getSnapshot().sessions.find((s) => `${s.env}:${s.paneId}` === key);
+    const deferred = c.req.query("deferred") === "1";
+    // The snapshot lags a reused pane; only a self-close (the caller is that pane) may trust it.
+    let rows: readonly SessionRow[];
+    try {
+      rows = deferred ? opts.poller.getSnapshot().sessions : await listFresh(env);
+    } catch (err) {
+      return c.json({ error: { code: "listing_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
+    }
+    const liveRow = rows.find((s) => s.env === env.id && s.paneId === paneId);
     const idx = resolveLinkIndex(task.sessions, { env: env.id, paneId, sessionId: sid, liveSessionId: liveRow?.sessionId ?? null });
     const link = idx === -1 ? undefined : task.sessions[idx];
     if (link === undefined) return c.json({ error: { code: "not_found", message: "session not linked" } }, 404);
@@ -1127,16 +1158,17 @@ export function createApi(opts: {
       tasks[tIdx] = stampSystem(t, "session_closed", `closed ${sessionRef(link)}`);
       return { board: { ...existing, tasks }, result: undefined };
     });
+    const releaseResume = (): void => { if (linkSid !== null) resumeGuard.release(env.id, linkSid); };
     // §5.4 (MCP design): a SELF-close must deliver its response before the pane dies — killing the
     // caller's own pane also kills the MCP process making this request. With ?deferred=1 the route
     // runs EVERY guard above, responds, and only then closes the pane on a short unref'd timer.
     // Post-response failures are logged only; the zombie reaper collects any straggler tab.
-    if (c.req.query("deferred") === "1") {
+    if (deferred) {
       // Stamped BEFORE the response here, because the deferred kill happens after it and the caller
       // may be closing itself — there is no later moment this route still runs to record the suspend.
       await stampClosed();
       setTimeout(() => {
-        closePaneFn(env, paneId).catch((err: unknown) => {
+        closePaneFn(env, paneId).then(releaseResume).catch((err: unknown) => {
           console.warn(`[close] deferred close of ${env.id}:${paneId} failed: ${err instanceof Error ? err.message : String(err)}`);
         });
       }, closeDeferMs).unref();
@@ -1149,6 +1181,7 @@ export function createApi(opts: {
       // append-only log claiming a session was suspended that is still live.
       return c.json({ error: { code: "close_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
     }
+    releaseResume();
     await stampClosed();
     return c.json({ ok: true });
   });
@@ -1183,14 +1216,29 @@ export function createApi(opts: {
     if (!UUID_RE.test(link.sessionId)) {
       return c.json({ error: { code: "validation", message: "bad sessionId" } }, 400);
     }
+    const body = ResumeBodySchema.safeParse(await optionalJson(c));
+    if (!body.success) return c.json({ error: { code: "validation", message: body.error.message } }, 400);
+    const sessionId = link.sessionId;
+    if (!resumeGuard.claim(env.id, sessionId)) {
+      return c.json({ error: { code: "resume_in_progress", message: "this session is already being resumed" } }, 409);
+    }
+    let rows: SessionRow[];
+    try {
+      rows = await listFresh(env);
+    } catch (err) {
+      resumeGuard.release(env.id, sessionId);
+      return c.json({ error: { code: "listing_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
+    }
+    if (rows.some((r) => r.sessionId === sessionId)) {
+      resumeGuard.release(env.id, sessionId);
+      return c.json({ error: { code: "already_live", message: "session is already running" } }, 409);
+    }
     // `claude --resume` is cwd-scoped: launch where the session actually ran, read from its own
     // transcript. cwdSnapshot (the herdr pane cwd captured at bind time) is only a fallback — it can
     // diverge from the session's real dir (e.g. an adopted session whose pane shell sat at $HOME),
     // and resuming from the wrong dir both lands Claude there AND fails to find the transcript.
-    const resumeCwd = (await sessionCwd(env, link.sessionId)) ?? link.cwdSnapshot;
-    // ONLY a herdr tab label: resume launches `claude --resume <id>` with no flags, so Claude restores
-    // its own name, and spawn.ts's tab-name rejoin is skipped on this path. Nothing to disambiguate
-    // against, hence the bare `-1` rather than composeSessionName's collision search.
+    const resumeCwd = (await sessionCwd(env, sessionId).catch(() => null)) ?? link.cwdSnapshot;
+    // Tab label and Remote Control name only: resume sends no `--name`, so Claude restores its own.
     //
     // Deriving it here is what lets spawn.ts's `<taskSlug>-a` go: that was a second name source the
     // route's fallback chain could not reach, so a card titled without Latin characters resumed as
@@ -1214,8 +1262,7 @@ export function createApi(opts: {
         targetWorkspaceId: link.workspaceId, repoPath: null,
         resumeSessionId: link.sessionId,
         // Recreate the tab under the name the card already stores: without this every resumed tab is
-        // mislabelled. NOT sent as `--name` — spawn.ts omits both launch flags when resuming (the name
-        // lives in the transcript, the model with the session).
+        // mislabelled. NOT sent as `--name` — the name lives in the transcript.
         //
         // SANITIZED, not trusted, and not dropped either. `link.name` is NOT a string this route
         // composed: the attach and from-session routes take it as `z.string().default("")` straight
@@ -1224,8 +1271,10 @@ export function createApi(opts: {
         // `slugify` turns it into `fix-the-auth-bug`: the operator's intent survives, and a leading `-`
         // cannot reach `herdr tab create` as a flag.
         sessionName: resumeName,
+        ...(body.data.remoteControl === true ? { remoteControl: true } : {}),
       });
     } catch (err) {
+      resumeGuard.release(env.id, sessionId);
       return c.json({ error: { code: "resume_failed", message: err instanceof Error ? err.message : String(err) } }, 502);
     }
     const rebuilt: SessionLink = {
@@ -1258,16 +1307,7 @@ export function createApi(opts: {
   // Board data is untouched: enrichTask re-attaches card links by sessionId once the sessions are back.
   app.post("/api/fleet/restore", async (c) => {
     if (opts.fleetRestore === undefined) return c.json({ error: { code: "not_configured" } }, 503);
-    const text = await c.req.text();
-    let body: unknown = {};
-    if (text !== "") {
-      try {
-        body = JSON.parse(text);
-      } catch {
-        return c.json({ error: { code: "validation", message: "invalid JSON" } }, 400);
-      }
-    }
-    const parsed = FleetRestoreRequestSchema.safeParse(body);
+    const parsed = FleetRestoreRequestSchema.safeParse(await optionalJson(c));
     if (!parsed.success) return c.json({ error: { code: "validation", message: parsed.error.message } }, 400);
     const run = await opts.fleetRestore.run(parsed.data);
     if (run.status === "ok") return c.json(run.report);

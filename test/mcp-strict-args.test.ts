@@ -19,6 +19,7 @@ function unused(): never {
 const client: CorralClient = {
   whoami: unused, attention: unused, state: unused, boards: unused, board: unused, appendLog: unused,
   createTask: unused, editTask: unused, attach: unused, spawn: unused, closeSession: unused, spawnTargets: unused,
+  readPane: unused, resumeSession: unused,
 };
 
 async function connect(): Promise<Client> {

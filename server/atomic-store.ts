@@ -1,5 +1,5 @@
 import { Mutex } from "async-mutex";
-import { renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const mutexes = new Map<string, Mutex>();
 
@@ -16,4 +16,17 @@ export function writeAtomic(filePath: string, data: string, mode?: number): void
   const tmp = `${filePath}.tmp`;
   writeFileSync(tmp, data, mode === undefined ? "utf8" : { encoding: "utf8", mode });
   renameSync(tmp, filePath);
+}
+
+/** Appends `line` to the .gitignore at `filePath` unless it is already there. */
+export function ensureGitignoreLine(filePath: string, line: string): void {
+  let content = "";
+  try {
+    content = readFileSync(filePath, "utf8");
+  } catch (err) {
+    if (!(err instanceof Error && "code" in err && err.code === "ENOENT")) throw err;
+  }
+  if (content.split("\n").some((l) => l.trim() === line)) return;
+  const sep = content === "" || content.endsWith("\n") ? "" : "\n";
+  writeAtomic(filePath, `${content}${sep}${line}\n`);
 }

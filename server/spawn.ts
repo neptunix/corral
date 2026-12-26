@@ -260,10 +260,8 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
   const launch = `${spawnCommand} ${quote(flags)}`;
 
   const command = opts.resumeSessionId !== undefined
-    // Resume sends NO flags: the name lives in the transcript and the model is restored with the
-    // session, so re-sending either would overwrite a choice the user may have made since; and a
-    // resumed session must not silently re-connect to claude.ai (spec A.4).
-    ? `${spawnCommand} --resume ${opts.resumeSessionId}`
+    // No --name or --model on resume: both would overwrite what the user changed since; Remote Control only when asked (spec A.4).
+    ? `${spawnCommand} --resume ${opts.resumeSessionId}${opts.remoteControl === true ? ` ${quote(["--remote-control", tabName])}` : ""}`
     : opts.briefPath !== undefined
       // Three things happen inside the ONE substitution, in order:
       //   cat   — read the brief, which is what becomes the session's first message.

@@ -90,6 +90,7 @@ export function createPoller(opts: {
   tabRenameEnabled?: boolean;
   initialSweepDelayMs?: number;
   readRegistry?: (env: HerdrEnv) => Promise<RegistryRead>;
+  hidden?: (envId: string, paneId: string) => boolean;
 }): Poller {
   const list = opts.list ?? listSessions;
   const recapFn = opts.recap ?? readRecap;
@@ -222,7 +223,7 @@ export function createPoller(opts: {
   async function pollEnv(env: HerdrEnv): Promise<void> {
     try {
       const prev = perEnv.get(env.id) ?? [];
-      const curr = await list(env);
+      const curr = (await list(env)).filter((r) => opts.hidden?.(env.id, r.paneId) !== true);
       perEnv.set(env.id, curr);
       envStates[env.id] = { reachable: true, kind: env.kind, label: env.label };
       if (attention !== undefined) {

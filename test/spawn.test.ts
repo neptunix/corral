@@ -388,14 +388,18 @@ describe("spawnSession — launch flags", () => {
     expect(fns.paneRunFn).toHaveBeenCalledWith(localEnv, "w1:p1", "claude --name t-a", undefined);
   });
 
-  it("sends no flags at all on resume", async () => {
+  it.each([
+    [false, "claude --resume 11111111-2222-3333-4444-555555555555"],
+    [true, "claude --resume 11111111-2222-3333-4444-555555555555 --remote-control my-name"],
+  ])("sends no model or name on resume (remoteControl: %s)", async (remoteControl, expected) => {
     const fns = baseFns();
     await spawnSession({
       env: localEnv, taskSlug: "t", cwd: "/proj", repo: "corral", assignedPaneIds: new Set(),
       targetWorkspaceId: null, repoPath: "/repos/corral",
-      sessionName: "t-a", model: "opus", remoteControl: true, resumeSessionId: "u-1", ...fns,
+      sessionName: "my-name", model: "opus", remoteControl,
+      resumeSessionId: "11111111-2222-3333-4444-555555555555", ...fns,
     });
-    expect(fns.paneRunFn).toHaveBeenCalledWith(localEnv, "w1:p1", "claude --resume u-1", undefined);
+    expect(fns.paneRunFn).toHaveBeenCalledWith(localEnv, "w1:p1", expected, undefined);
   });
 
   // Replaces "falls back to <slug>-a for the tab when no sessionName is given". That fallback was a

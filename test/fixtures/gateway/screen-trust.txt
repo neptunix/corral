@@ -1,0 +1,17 @@
+user@host gateway % unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SESSION; claude remote-control --spawn same-dir --capacity 8 --debug-file
+ /repo/rc.log
+  │ Remote Control starts Claude Code sessions in this folder, driven from your other devices:
+  │   /repo/gateway
+  │
+  │ Quick safety check: is this a project you created or one you trust? Sessions started here can read, edit, and execute files, and this folder's project settings (hooks, MCP servers,
+  │ permission rules, helper commands) apply to them.
+  │ Files here can run code and change settings without asking.
+  │ Security guide: https://code.claude.com/docs/en/security
+  │ Folder: /repo/gateway
+
+  Trust this folder?
+
+  ❯ No, cancel
+    Yes, I trust this folder
+
+  enter to confirm · esc to cancel

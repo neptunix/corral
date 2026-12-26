@@ -1,0 +1,17 @@
+  /repo/gateway
+
+Quick safety check: is this a project you created or one you trust? Sessions started here can read, edit, and execute files, and this folder's project settings (hooks, MCP servers, permiss
+ion rules, helper commands) apply to them.
+Files here can run code and change settings without asking.
+Security guide: https://code.claude.com/docs/en/security
+Folder: /repo/gateway
+
+Trust this folder? Yes
+
+·✔︎· Connected · gateway
+    Capacity: 1/8 · New sessions will be created in the current directory
+    host-local-example-name
+
+Continue coding in the Claude mobile app or https://claude.ai/code?environment=env_000000000000000000000000
+Or ask Claude to work in this folder from your projects on claude.ai
+space to show QR code

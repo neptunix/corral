@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { HerdrEnv } from "../environments.ts";
 import type { FleetMirrorFile } from "../server/fleet-mirror.ts";
-import { createFleetRestore, RECENT_RESUME_WINDOW_MS } from "../server/fleet-restore.ts";
+import { createFleetRestore } from "../server/fleet-restore.ts";
+import { createResumeGuard, RESUME_HOLD_MS, type ResumeGuard } from "../server/resume-guard.ts";
 import type { SpawnOpts, SpawnResult } from "../server/spawn.ts";
 
 const UUID_A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -44,7 +45,7 @@ function makeEngine(over?: {
   spawn?: (o: SpawnOpts) => Promise<SpawnResult>;
   cwd?: (e: HerdrEnv, id: string) => Promise<string | null>;
   envs?: HerdrEnv[];
-  now?: () => number;
+  guard?: ResumeGuard;
 }) {
   const spawn = vi.fn(over?.spawn ?? (async () => okSpawn));
   const engine = createFleetRestore({
@@ -60,7 +61,7 @@ function makeEngine(over?: {
       if (over?.readThrows !== undefined) throw new Error(over.readThrows);
       return over?.mirror === undefined ? mirrorOf("e1", [mirrorSession(UUID_A)]) : over.mirror;
     },
-    ...(over?.now !== undefined ? { nowFn: over.now } : {}),
+    ...(over?.guard !== undefined ? { resumeGuard: over.guard } : {}),
   });
   return { engine, spawn };
 }
@@ -254,7 +255,7 @@ describe("createFleetRestore live resume", () => {
     let clock = 1_000_000_000_000;
     const { engine, spawn } = makeEngine({
       mirror: mirrorOf("e1", [mirrorSession(UUID_A)]),
-      now: () => clock,
+      guard: createResumeGuard(() => clock),
     });
     await engine.run({});
     expect(spawn).toHaveBeenCalledTimes(1);
@@ -262,7 +263,7 @@ describe("createFleetRestore live resume", () => {
     const rerun = await engine.run({});
     expect(spawn).toHaveBeenCalledTimes(1);
     if (rerun.status === "ok") expect(rerun.report.envs.e1?.sessions[0]?.outcome).toBe("skipped_recent");
-    clock += RECENT_RESUME_WINDOW_MS; // well past the window, session still dead
+    clock += RESUME_HOLD_MS; // well past the window, session still dead
     await engine.run({});
     expect(spawn).toHaveBeenCalledTimes(2);
   });
@@ -332,6 +333,54 @@ describe("createFleetRestore live resume", () => {
   });
 });
 
+describe("createFleetRestore — resume guard", () => {
+  const outcome = async (run: ReturnType<ReturnType<typeof createFleetRestore>["run"]>) => {
+    const r = await run;
+    return r.status === "ok" ? r.report.envs.e1?.sessions[0]?.outcome : r.status;
+  };
+
+  it("skips a session another caller has claimed, dry run and real", async () => {
+    const guard = createResumeGuard();
+    guard.claim("e1", UUID_A);
+    const { engine, spawn } = makeEngine({ guard });
+    expect(await outcome(engine.run({ dryRun: true }))).toBe("skipped_recent");
+    expect(await outcome(engine.run({}))).toBe("skipped_recent");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("claims nothing on a dry run", async () => {
+    const { engine, spawn } = makeEngine();
+    expect(await outcome(engine.run({ dryRun: true }))).toBe("would_resume");
+    expect(await outcome(engine.run({}))).toBe("resumed");
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["an idempotent result", async () => ({ ...okSpawn, idempotent: true })],
+    ["a failed spawn", async () => { throw new Error("boom"); }],
+  ])("releases the key after %s", async (_label, spawn) => {
+    const guard = createResumeGuard();
+    const { engine } = makeEngine({ guard, spawn });
+    expect(await outcome(engine.run({}))).toBe("failed");
+    expect(guard.isHeld("e1", UUID_A)).toBe(false);
+  });
+
+  it("skips a session that went live after the run's first listing", async () => {
+    const guard = createResumeGuard();
+    const spawn = vi.fn(async () => okSpawn);
+    let listings = 0;
+    const engine = createFleetRestore({
+      envs: [env("e1")], mirrorFilePath: "/unused-in-tests", spawn, resumeGuard: guard,
+      listFn: async () => { listings += 1; return listings === 1 ? [] : [liveRow("e1", UUID_A)]; },
+      sessionCwdFn: async () => "/probed",
+      readMirrorFn: () => mirrorOf("e1", [mirrorSession(UUID_A)]),
+    });
+    expect(await outcome(engine.run({}))).toBe("skipped_alive");
+    expect(spawn).not.toHaveBeenCalled();
+    expect(guard.isHeld("e1", UUID_A)).toBe(false);
+  });
+});
+
 describe("createFleetRestore — resume stagger (staggerMs/sleepFn)", () => {
   const UUID_D = "dddddddd-0000-4000-8000-000000000004";
   const UUID_E = "eeeeeeee-0000-4000-8000-000000000005";
@@ -354,7 +403,7 @@ describe("createFleetRestore — resume stagger (staggerMs/sleepFn)", () => {
     await engine.run({});
     expect(sleeps).toEqual([1500, 1500]); // 3 resumes -> a pause before the 2nd and 3rd, none before the 1st
 
-    // Different sessionIds than the first run, so RECENT_RESUME_WINDOW_MS's own de-dup can't mask this:
+    // Different sessionIds than the first run, so the resume guard's de-dup can't mask this:
     // this run must not inherit `resumedOnce` from the prior run.
     sleeps.length = 0;
     mirror = mirrorOf("e1", [mirrorSession(UUID_D), mirrorSession(UUID_E, { name: "e" }), mirrorSession(UUID_F, { name: "f" })]);

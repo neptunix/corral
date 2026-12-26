@@ -1,0 +1,8 @@
+[21:18:45] Session failed: Process exited with error cse_0000000000000000000000AA
+[21:27:49] Session completed (2m 7s) cse_0000000000000000000000AB
+·✔︎· Connected · gateway
+    Capacity: 1/8 · New sessions will be created in the current directory
+    host-local-example-name
+Continue coding in the Claude mobile app or https://claude.ai/code?environment=env_000000000000000000000000
+Or ask Claude to work in this folder from your projects on claude.ai
+space to show QR code

@@ -6,12 +6,16 @@ import { useEffect, useRef, useState, type JSX } from "react";
 
 import { AttentionFeed } from "./AttentionFeed";
 import { AttentionBadges } from "./AttentionMarks";
+import { GatewayPanel } from "./GatewayPanel";
 import { HealthPanel } from "./HealthPanel";
+import { PhoneIcon } from "./icons/phoneIcon";
 import { boardAttention, countStates } from "../lib/attention";
 import { badgeCount, buildFixPreset, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
 import { envLabel } from "../lib/env";
+import { PHASE_DOT, PHASE_WORD } from "../lib/gateway-view";
+import { useGateway } from "../lib/use-gateway";
 
-type Open = "none" | "attention" | "health";
+type Open = "none" | "attention" | "health" | "gateway";
 
 interface Props {
   /** `null` means no carrier — no frame and no seed, as on a board switch. Not "nothing is wrong". */
@@ -57,6 +61,8 @@ export function SideRail({
   // Held so group labels do not degrade to raw env ids during the board-switch gap that empties `envs`.
   const heldEnvs = useRef<Readonly<Record<string, EnvState>>>({});
   if (Object.keys(envs).length > 0) heldEnvs.current = envs;
+  const gateway = useGateway(open === "gateway");
+  const phase = gateway.status?.phase;
 
   useEffect(() => { setHeld((cur) => pickSnapshot(cur, diagnostics)); }, [diagnostics]);
 
@@ -101,6 +107,14 @@ export function SideRail({
                      onClose={() => { setOpen("none"); }} onSnapshot={setHeld}
                      onFixIssues={fixBuilt === null ? undefined : () => { onFixIssues(fixBuilt); }} />
       )}
+      {shown === "gateway" && (
+        <div className="shrink-0 w-80 border-l border-border flex flex-col overflow-hidden bg-card">
+          <GatewayPanel status={gateway.status} pending={gateway.pending} error={gateway.error}
+                        onToggle={gateway.configure} onEnv={(env) => { gateway.configure({ env }); }}
+                        onName={(name) => { gateway.configure({ name }); }} onEnd={gateway.end}
+                        onOpenTerminal={onOpen} onClose={() => { setOpen("none"); }} />
+        </div>
+      )}
       <div className="shrink-0 w-12 border-l border-border flex flex-col items-center pt-3 gap-3">
         {boardScoped && (
           <button type="button" onClick={() => { toggle("attention"); }}
@@ -129,6 +143,17 @@ export function SideRail({
             <span aria-hidden className="absolute -top-0 -right-1 w-2 h-2 rounded-full bg-muted-foreground" />
           )}
         </button>
+        {gateway.available && (
+          <button type="button" onClick={() => { toggle("gateway"); }}
+                  aria-expanded={shown === "gateway"} aria-controls="gateway-panel"
+                  className="relative flex items-center justify-center w-11 h-11 rounded-md text-muted-foreground hover:text-foreground aria-expanded:text-foreground before:content-[''] before:absolute before:-left-0.5 before:top-1/2 before:-translate-y-1/2 before:w-0.5 before:h-[18px] before:rounded-full aria-expanded:before:bg-primary"
+                  aria-label={phase === undefined ? "Phone gateway" : `Phone gateway: ${PHASE_WORD[phase].toLowerCase()}`}>
+            <PhoneIcon className="w-5 h-5" />
+            {(phase === "running" || phase === "waiting" || phase === "not_working") && (
+              <span aria-hidden className={`absolute top-2 right-2 w-2 h-2 rounded-full ring-2 ring-background ${PHASE_DOT[phase]}`} />
+            )}
+          </button>
+        )}
       </div>
     </>
   );

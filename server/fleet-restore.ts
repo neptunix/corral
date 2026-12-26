@@ -3,16 +3,9 @@ import type { FleetRestoreEnvReport, FleetRestoreReport, FleetRestoreSession, Se
 import type { HerdrEnv } from "../environments.ts";
 import { readMirrorFile, type FleetMirrorFile, type MirrorEnv, type MirrorSession } from "./fleet-mirror.ts";
 import { listSessions, UUID_RE } from "./herdr.ts";
+import { createResumeGuard, type ResumeGuard } from "./resume-guard.ts";
 import { NAME_MAX, sanitizeSlug, slugify, type SpawnOpts, type SpawnResult } from "./spawn.ts";
 import { readSessionCwd } from "./transcript.ts";
-
-/**
- * A just-resumed session registers its uuid with herdr only a poll or two later, so an immediate
- * re-run after a partial failure (which exit code 1 actively invites) would double-resume the tail —
- * two panes on one transcript. This window guards back-to-back runs; the in-flight flag guards
- * concurrent ones.
- */
-export const RECENT_RESUME_WINDOW_MS = 120_000;
 
 export interface FleetRestoreRequest {
   readonly env?: string | undefined;
@@ -61,7 +54,7 @@ export function createFleetRestore(opts: {
   readonly listFn?: (env: HerdrEnv) => Promise<SessionRow[]>;
   readonly sessionCwdFn?: (env: HerdrEnv, sessionId: string) => Promise<string | null>;
   readonly readMirrorFn?: (filePath: string) => FleetMirrorFile | null;
-  readonly nowFn?: () => number;
+  readonly resumeGuard?: ResumeGuard;
   readonly sleepFn?: (ms: number) => Promise<void>;
   // Pause before every resume after the first. 0 disables staggering (e.g. in tests).
   readonly staggerMs?: number;
@@ -69,12 +62,9 @@ export function createFleetRestore(opts: {
   const list = opts.listFn ?? listSessions;
   const sessionCwd = opts.sessionCwdFn ?? readSessionCwd;
   const readMirror = opts.readMirrorFn ?? readMirrorFile;
-  const now = opts.nowFn ?? Date.now;
+  const guard = opts.resumeGuard ?? createResumeGuard();
   const sleep = opts.sleepFn ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
   const staggerMs = opts.staggerMs ?? 0;
-  // "<envId>:<sessionId>" → ms timestamp of the resume this process performed. Bounded by fleet
-  // size — no pruning needed.
-  const recent = new Map<string, number>();
   let inFlight = false;
   // Set once the first ACTUAL resume of a run has fired — the stagger delays every one after it,
   // never the first, so a restore of a single lingering session pays no latency.
@@ -119,14 +109,12 @@ export function createFleetRestore(opts: {
     if (liveIds.has(rec.sessionId)) {
       return { ...base, outcome: "skipped_alive", error: null };
     }
-    const recentKey = `${env.id}:${rec.sessionId}`;
-    const resumedAt = recent.get(recentKey);
-    if (resumedAt !== undefined && now() - resumedAt < RECENT_RESUME_WINDOW_MS) {
-      return { ...base, outcome: "skipped_recent", error: null };
-    }
+    // Inventory, not a rehearsal: a dry run claims nothing, probes no cwd, resolves no workspace.
     if (dryRun) {
-      // Inventory, not a rehearsal: no cwd probe, no workspace resolution.
-      return { ...base, outcome: "would_resume", error: null };
+      return { ...base, outcome: guard.isHeld(env.id, rec.sessionId) ? "skipped_recent" : "would_resume", error: null };
+    }
+    if (!guard.claim(env.id, rec.sessionId)) {
+      return { ...base, outcome: "skipped_recent", error: null };
     }
     // Probe the transcript for the real cwd; pane-cwd fallback (same reasoning as the per-link
     // resume route: `claude --resume` is cwd-scoped).
@@ -141,8 +129,13 @@ export function createFleetRestore(opts: {
     const sessionName = nameSlug !== "" ? nameSlug : `restored-${rec.sessionId.slice(0, 8)}`;
     const grouped = groupable(rec.workspaceLabel);
     if (resumedOnce && staggerMs > 0) await sleep(staggerMs);
-    resumedOnce = true;
+    let resumed = false;
     try {
+      // The run's first listing is old by now: the session may have come back meanwhile.
+      if ((await list(env)).some((r) => r.sessionId === rec.sessionId)) {
+        return { ...base, outcome: "skipped_alive", error: null };
+      }
+      resumedOnce = true;
       const result = await opts.spawn({
         env,
         // Workspace-label fallback for the solo (placeholder-label) create path: the session's own
@@ -176,10 +169,12 @@ export function createFleetRestore(opts: {
           error: "tab-name collision: a live tab with this name already exists in the workspace — not resumed",
         };
       }
-      recent.set(recentKey, now());
+      resumed = true;
       return { ...base, outcome: "resumed", error: null };
     } catch (err) {
       return { ...base, outcome: "failed", error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      if (!resumed) guard.release(env.id, rec.sessionId);
     }
   }
 

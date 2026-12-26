@@ -16,7 +16,7 @@ function isJsonObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-async function findTranscriptLocal(
+export async function findTranscriptLocal(
   configDir: string,
   sessionId: string,
 ): Promise<{ filePath: string; mtime: number } | null> {

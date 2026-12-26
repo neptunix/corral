@@ -1365,6 +1365,7 @@ describe("POST close (herdr pane close)", () => {
     const storage = createStorage(tmpDir);
     const app = createApi({
       poller: { ...poller, getSnapshot: () => liveAt("w1:p1", SID) },
+      listFresh: () => Promise.resolve(liveAt("w1:p1", SID).sessions),
       envs: ENVIRONMENTS, storage,
       closePaneFn: (_e, paneId) => { closed.push(paneId); return Promise.resolve(); },
     });
@@ -1379,6 +1380,7 @@ describe("POST close (herdr pane close)", () => {
     const storage = createStorage(tmpDir);
     const app = createApi({
       poller: { ...poller, getSnapshot: () => liveAt("w1:p1", SID) },
+      listFresh: () => Promise.resolve(liveAt("w1:p1", SID).sessions),
       envs: ENVIRONMENTS, storage,
       closePaneFn: () => Promise.reject(new Error("unreachable")),
     });
@@ -1390,7 +1392,7 @@ describe("POST close (herdr pane close)", () => {
 
   it("404s when the pane is not linked to the task", async () => {
     const storage = createStorage(tmpDir);
-    const app = createApi({ poller, envs: ENVIRONMENTS, storage, closePaneFn: () => Promise.resolve() });
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]), closePaneFn: () => Promise.resolve() });
     await seedTaskWithLink(app, storage);
     const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w9:p9/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(404);
@@ -1398,7 +1400,7 @@ describe("POST close (herdr pane close)", () => {
 
   it("404s (no_live_pane) when the link exists but the pane is not live", async () => {
     const storage = createStorage(tmpDir);
-    const app = createApi({ poller, envs: ENVIRONMENTS, storage, closePaneFn: () => Promise.resolve() });
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]), closePaneFn: () => Promise.resolve() });
     await seedTaskWithLink(app, storage);
     const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(404);
@@ -1415,7 +1417,7 @@ describe("POST close (herdr pane close)", () => {
     const storage = createStorage(tmpDir);
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "w1:p1", sessionId: "99999999-8888-7777-6666-555555555555", tabId: "stranger:t", workspaceId: "w9" })] };
     const closed: string[] = [];
-    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, closePaneFn: (_e, p) => { closed.push(p); return Promise.resolve(); } });
+    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve(snapshot.sessions), closePaneFn: (_e, p) => { closed.push(p); return Promise.resolve(); } });
     await seedTaskWithLink(app, storage, null); // link.sessionId = null
     const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(409);
@@ -1429,7 +1431,7 @@ describe("POST close (herdr pane close)", () => {
     const storage = createStorage(tmpDir);
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "w1:p1", sessionId: null, tabId: "w1:t1", workspaceId: "w1" })] };
     const closed: string[] = [];
-    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, closePaneFn: (_e, p) => { closed.push(p); return Promise.resolve(); } });
+    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve(snapshot.sessions), closePaneFn: (_e, p) => { closed.push(p); return Promise.resolve(); } });
     await seedTaskWithLink(app, storage, null);
     const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/close", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
@@ -1475,7 +1477,7 @@ describe("POST resume", () => {
     let seen: unknown;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: (o) => {
         seen = o;
         return Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false });
@@ -1502,7 +1504,7 @@ describe("POST resume", () => {
     let seen: unknown;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       sessionCwd: () => Promise.resolve("/real/project/dir"),
       spawn: (o) => {
         seen = o;
@@ -1522,7 +1524,7 @@ describe("POST resume", () => {
     let seen: { envId: string; sid: string } | null = null;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       sessionCwd: (env, sid) => { seen = { envId: env.id, sid }; return Promise.resolve("/real/dir"); },
       spawn: () => Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/real/dir", idempotent: false }),
     });
@@ -1536,7 +1538,7 @@ describe("POST resume", () => {
     let seen: unknown;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       sessionCwd: () => Promise.resolve(null),
       spawn: (o) => {
         seen = o;
@@ -1552,7 +1554,7 @@ describe("POST resume", () => {
   it("400s when the link has no sessionId", async () => {
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: () => Promise.reject(new Error("spawn should not be called")),
     });
     await seedTaskWithLink(app, storage, null);
@@ -1568,7 +1570,7 @@ describe("POST resume", () => {
     let called = false;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: () => { called = true; return Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false }); },
     });
     await seedTaskWithLink(app, storage, "$(touch x)");
@@ -1583,7 +1585,7 @@ describe("POST resume", () => {
     let seen: unknown;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: (o) => {
         seen = o;
         return Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false });
@@ -1593,7 +1595,7 @@ describe("POST resume", () => {
     const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/w1:p1/resume", { method: "POST", headers: { "Content-Type": "application/json" } });
     expect(res.status).toBe(200);
     expect((seen as { sessionName?: string }).sessionName).toBe("x-a");
-    // The flags themselves are spawn.ts's job (test/spawn.test.ts pins that resume sends none); what
+    // The flags themselves are spawn.ts's job (test/spawn.test.ts pins what resume sends); what
     // the route owns is passing the NAME — so the recreated tab is not silently relabelled `<slug>-1`
     // — and passing NO launch-flag option at all. Both are asserted: checking only `model` let the
     // route start sending `remoteControl: true`, silently re-connecting a resumed session to
@@ -1619,7 +1621,7 @@ describe("POST resume", () => {
     let seen: unknown;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: (o) => {
         seen = o;
         return Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false });
@@ -1646,7 +1648,7 @@ describe("POST resume", () => {
     let seen: unknown;
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller, envs: ENVIRONMENTS, storage,
+      poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: (o) => {
         seen = o;
         return Promise.resolve({ paneId: "w1:p9", tabId: "w1:t9", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false });
@@ -1677,7 +1679,7 @@ describe("POST resume — rebinds one link by ?sid and keeps the live sibling in
     // Pane pX now hosts the live NEW session; OLD is detached (absent from the snapshot) but resumable.
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "pX", sessionId: NEW, tabId: "new:t" })] };
     const app = createApi({
-      poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage,
+      poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: () => Promise.resolve({ paneId: "pR", tabId: "tR", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false }),
     });
     await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "T" }) });
@@ -1703,7 +1705,7 @@ describe("POST resume — rebinds one link by ?sid and keeps the live sibling in
     // links with the same uuid in different envs. The write-back must rebind only the resumed env's link.
     const storage = createStorage(tmpDir);
     const app = createApi({
-      poller: { ...poller, getSnapshot: () => ({ envs: { "work-local": { reachable: true } }, sessions: [] }) }, envs: ENVIRONMENTS, storage,
+      poller: { ...poller, getSnapshot: () => ({ envs: { "work-local": { reachable: true } }, sessions: [] }) }, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]),
       spawn: () => Promise.resolve({ paneId: "pR", tabId: "tR", workspaceId: "w1", workspaceLabel: "c", tabLabel: "x-a", cwdSnapshot: "/c", idempotent: false }),
     });
     await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "T" }) });
@@ -1789,7 +1791,7 @@ describe("POST close — churn-heal + poisoning safety (#1)", () => {
 
   async function makeCloseApp(storage: ReturnType<typeof createStorage>, snapshot: Snapshot): Promise<{ app: ReturnType<typeof createApi>; closed: string[] }> {
     const closed: string[] = [];
-    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, closePaneFn: (_e, paneId) => { closed.push(paneId); return Promise.resolve(); } });
+    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve(snapshot.sessions), closePaneFn: (_e, paneId) => { closed.push(paneId); return Promise.resolve(); } });
     await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "T" }) });
     return { app, closed };
   }
@@ -1889,7 +1891,7 @@ describe("POST close — targets one of two same-pane links by ?sid", () => {
     const storage = createStorage(tmpDir);
     // Live row confirms NEW at pX; ?sid=NEW resolves our link and the pane is closed once.
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "pX", sessionId: NEW, tabId: "new:t" })] };
-    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, closePaneFn: (_e, paneId) => { closed.push(paneId); return Promise.resolve(); } });
+    const app = createApi({ poller: { ...poller, getSnapshot: () => snapshot }, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve(snapshot.sessions), closePaneFn: (_e, paneId) => { closed.push(paneId); return Promise.resolve(); } });
     await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "T" }) });
     await seedTwo(storage);
     const res = await app.request(`/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/close?sid=${NEW}`, { method: "POST", headers: { "Content-Type": "application/json" } });
@@ -1899,7 +1901,7 @@ describe("POST close — targets one of two same-pane links by ?sid", () => {
 
   it("400s a malformed ?sid", async () => {
     const storage = createStorage(tmpDir);
-    const app = createApi({ poller, envs: ENVIRONMENTS, storage, closePaneFn: () => Promise.resolve() });
+    const app = createApi({ poller, envs: ENVIRONMENTS, storage, listFresh: () => Promise.resolve([]), closePaneFn: () => Promise.resolve() });
     await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "T" }) });
     await seedTwo(storage);
     const res = await app.request("/api/boards/t/tasks/t_aaaaaaa/sessions/work-local/pX/close?sid=not-a-uuid", { method: "POST", headers: { "Content-Type": "application/json" } });

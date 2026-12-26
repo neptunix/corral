@@ -37,6 +37,8 @@ export const READ_CACHE_TTL_MS = intFromEnv("READ_CACHE_TTL_MS", 1000, { min: 0 
 // CORRAL_HOME/CORRAL_CONFIG at their own location and writes their own environments.json.
 export const CORRAL_HOME = process.env.CORRAL_HOME ?? path.join(os.homedir(), ".corral");
 export const ENV_CONFIG_PATH = process.env.CORRAL_CONFIG ?? path.join(CORRAL_HOME, "environments.json");
+export const GATEWAY_DIR = path.join(CORRAL_HOME, "gateway");
+export const GATEWAY_STATE_PATH = path.join(CORRAL_HOME, "gateway.json");
 
 // The socket a `local` environment with no configured `socket` actually runs on: whatever
 // HERDR_SOCKET_PATH corral itself was launched under (see README "Launching corral"). server/whoami.ts

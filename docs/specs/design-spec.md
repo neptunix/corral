@@ -358,7 +358,9 @@ reflects corral's own focus traffic, not whether the operator looked at the outp
 
 ### Unassigned pool
 Any live session (all envs) not referenced by any task's `sessions[]` → **Unassigned pool** drawer.
-Manually-created herdr sessions land here.
+Manually-created herdr sessions land here. The phone
+gateway's own pane is left out of every snapshot
+([ADR 0012](../adr/0012-an-operator-session-uses-corral-without-a-pane.md)).
 
 ### Attach / detach
 Drag a pooled session onto a task (or API) → stored by `(env,paneId)`. Detach → back to pool.
@@ -609,7 +611,8 @@ therefore keeps a continuous mirror of the live fleet and can bulk-resume it.
   The persisted file is additive: an older build's `pendingRestore` boolean is still written,
   derived as "some record is pinned", so neither an upgrade nor a rollback can fail to parse it.
 - **Restore** (`server/fleet-restore.ts`, `POST /api/fleet/restore`): re-lists each environment
-  fresh, skips sessions already alive (or resumed by this process within the last ~2 minutes),
+  fresh, skips sessions already alive (or resumed by this process within the last ~2 minutes,
+  by a restore or from a card),
   probes each transcript for the true cwd, and resumes the rest sequentially via
   `<spawnCommand> --resume <uuid>`, re-grouping sessions into workspaces by mirrored label.
   Board data is untouched — card links re-attach by sessionId. Concurrent runs 409.

@@ -2,6 +2,8 @@ import type { Board, BoardFrame, BoardState, GlobalState, SessionLink, Task, Tas
 import { BoardSchema, GlobalStateSchema } from "@shared/board-schema";
 import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import { DiagnosticsSnapshotSchema } from "@shared/diagnostics-schema";
+import type { GatewayStatus } from "@shared/gateway-schema";
+import { GatewayStatusSchema } from "@shared/gateway-schema";
 import type { PaneRead } from "@shared/schema";
 import { z } from "zod";
 
@@ -62,7 +64,24 @@ export interface SpawnRequestBody {
   readonly spawnedBy?: "operator";
 }
 
+export interface GatewayChange {
+  readonly enabled?: boolean;
+  readonly env?: string;
+  readonly name?: string;
+}
+
+const gatewayReq = async (path: string, body?: object): Promise<GatewayStatus> =>
+  GatewayStatusSchema.parse(await req<unknown>(
+    `/api/gateway${path}`,
+    body === undefined ? undefined : { method: "POST", body: JSON.stringify(body) },
+  ));
+
 export const api = {
+  gateway: {
+    get: () => gatewayReq(""),
+    configure: (change: GatewayChange) => gatewayReq("", change),
+    end: (sessionId: string) => gatewayReq(`/conversations/${sessionId}/end`, {}),
+  },
   boards: {
     // The LIST route serves frames (server/api.ts) — every task-shaped response but
     // `GET /api/boards/:bid` is log-free, and `req` is an unvalidated generic, so this

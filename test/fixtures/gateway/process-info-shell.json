@@ -1,0 +1,1 @@
+{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":42151,"foreground_processes":[{"argv":["-zsh"],"argv0":"zsh","cmdline":"-zsh","cwd":"/repo/gateway","name":"zsh","pid":42151}],"pane_id":"w1:p1","shell_pid":42151},"type":"pane_process_info"}}
