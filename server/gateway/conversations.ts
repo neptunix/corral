@@ -4,6 +4,8 @@ import path from "node:path";
 import { z } from "zod";
 
 import { type GatewayConversation, NEW_CONVERSATION } from "../../shared/gateway-schema.ts";
+import { UUID_RE } from "../herdr.ts";
+import { findTranscriptLocal, lastRecord } from "../transcript.ts";
 
 export interface ServerRef {
   readonly configDirs: readonly string[];
@@ -17,6 +19,7 @@ export interface ConversationIo {
   readonly processTable: () => Promise<string>;
   readonly readRecord: (file: string) => Promise<string>;
   readonly interrupt: (pid: number) => void;
+  readonly readTranscript: (configDirs: readonly string[], sessionId: string) => Promise<string | null>;
 }
 
 const RecordSchema = z.object({
@@ -28,6 +31,8 @@ const RecordSchema = z.object({
   bridgeSessionId: z.string().nullish(),
 });
 type ConversationRecord = z.infer<typeof RecordSchema>;
+
+const CustomTitleSchema = z.object({ type: z.literal("custom-title"), customTitle: z.string() });
 
 const BRIDGE_ID_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -41,6 +46,14 @@ export const conversationIo: ConversationIo = {
   readRecord: (file) => readFile(file, "utf8"),
   // SIGINT ends it normally, so the server archives it; after SIGTERM it is "failed" and stays.
   interrupt: (pid) => { process.kill(pid, "SIGINT"); },
+  // Whole file: the last rename can be far above the tail.
+  readTranscript: async (configDirs, sessionId) => {
+    for (const configDir of configDirs) {
+      const found = await findTranscriptLocal(configDir, sessionId);
+      if (found !== null) return readFile(found.filePath, "utf8");
+    }
+    return null;
+  },
 };
 
 function childrenOf(table: string, parent: number): number[] {
@@ -63,9 +76,23 @@ async function recordOf(ref: ServerRef, pid: number, io: ConversationIo): Promis
   return null;
 }
 
-function toConversation(pid: number, r: ConversationRecord): LiveConversation {
-  // "derived": Claude made the name up from the folder.
-  const name = r.nameSource === "derived" ? "" : r.name ?? "";
+async function transcriptTitle(ref: ServerRef, sessionId: string, io: ConversationIo): Promise<string> {
+  if (!UUID_RE.test(sessionId)) return "";
+  try {
+    const text = await io.readTranscript(ref.configDirs, sessionId);
+    const found = lastRecord(text ?? "", (r) => CustomTitleSchema.safeParse(r).success);
+    return CustomTitleSchema.safeParse(found).data?.customTitle ?? "";
+  } catch {
+    return "";
+  }
+}
+
+async function toConversation(
+  ref: ServerRef, pid: number, r: ConversationRecord, io: ConversationIo,
+): Promise<LiveConversation> {
+  // "derived": Claude made the name up from the folder, also after a server restart.
+  const own = r.nameSource === "derived" ? "" : r.name ?? "";
+  const name = own === "" ? await transcriptTitle(ref, r.sessionId, io) : own;
   const bridge = r.bridgeSessionId ?? "";
   return {
     pid,
@@ -80,7 +107,7 @@ export async function listConversations(ref: ServerRef, io: ConversationIo = con
   const pids = childrenOf(await io.processTable(), ref.serverPid);
   const found = await Promise.all(pids.map(async (pid) => {
     const record = await recordOf(ref, pid, io);
-    return record === null ? [] : [toConversation(pid, record)];
+    return record === null ? [] : [await toConversation(ref, pid, record, io)];
   }));
   return found.flat();
 }

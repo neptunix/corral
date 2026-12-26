@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -14,6 +16,8 @@ const file = (pid: number, cfg = "/cfg/a"): string => `${cfg}/sessions/${String(
 
 function fakeIo(children: number[], files: Record<string, string>) {
   const signalled: number[] = [];
+  const transcripts: Record<string, string> = {};
+  const readTranscript = vi.fn<ConversationIo["readTranscript"]>((_dirs, id) => Promise.resolve(transcripts[id] ?? null));
   const state = { table: ["    1     0", "  100     1", ...children.map((p) => `  ${String(p)}   100`)].join("\n") };
   const io: ConversationIo = {
     processTable: () => Promise.resolve(state.table),
@@ -22,8 +26,9 @@ function fakeIo(children: number[], files: Record<string, string>) {
       return text === undefined ? Promise.reject(new Error("ENOENT")) : Promise.resolve(text);
     },
     interrupt: (pid) => { signalled.push(pid); },
+    readTranscript,
   };
-  return { io, files, state, signalled };
+  return { io, files, state, signalled, transcripts, readTranscript };
 }
 
 describe("listConversations", () => {
@@ -68,6 +73,57 @@ describe("listConversations", () => {
   it.each([undefined, null, ""])("calls the name %j a new conversation, and only busy is busy", async (name) => {
     const { io } = fakeIo([201], { [file(201)]: record({ name, nameSource: undefined, status: "waiting" }) });
     expect((await listConversations(ref, io))[0]).toMatchObject({ title: "New conversation", busy: false });
+  });
+});
+
+describe("a title from the transcript", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const line = (o: Record<string, unknown>): string => JSON.stringify({ ...o, sessionId: id });
+  const titled = (customTitle: string): string => line({ type: "custom-title", customTitle });
+  const message = line({ type: "user", message: { content: titled("Quoted") }, customTitle: "custom-title" });
+  const titleOf = async (io: ConversationIo): Promise<string | undefined> => (await listConversations(ref, io))[0]?.title;
+
+  it.each(["derived", undefined])("is the last custom title when the record's name is %j or empty", async (nameSource) => {
+    const { io, transcripts, readTranscript } = fakeIo([201], {
+      [file(201)]: record({ nameSource, name: nameSource === "derived" ? "gateway-1a" : "" }),
+    });
+    transcripts[id] = [titled("First"), titled("Renamed"), message, "{half", ""].join("\n");
+    expect(await titleOf(io)).toBe("Renamed");
+    expect(readTranscript.mock.calls).toEqual([[ref.configDirs, id]]);
+  });
+
+  it.each([null, "", "message only"])("is a new conversation with transcript %j", async (kind) => {
+    const { io, transcripts } = fakeIo([201], { [file(201)]: record() });
+    if (kind !== null) transcripts[id] = kind === "" ? "" : message;
+    expect(await titleOf(io)).toBe("New conversation");
+  });
+
+  it("is a new conversation when the transcript cannot be read", async () => {
+    const { io, readTranscript } = fakeIo([201], { [file(201)]: record() });
+    readTranscript.mockRejectedValue(new Error("EACCES"));
+    expect(await titleOf(io)).toBe("New conversation");
+  });
+
+  it("never reads the transcript for a name of its own", async () => {
+    const { io, readTranscript } = fakeIo([201], { [file(201)]: record({ name: "Mine", nameSource: "user" }) });
+    expect(await titleOf(io)).toBe("Mine");
+    expect(readTranscript).not.toHaveBeenCalled();
+  });
+
+  it("never looks for a session id that is not a uuid", async () => {
+    const { io, readTranscript } = fakeIo([201], { [file(201)]: record({ sessionId: "../../x" }) });
+    expect(await titleOf(io)).toBe("New conversation");
+    expect(readTranscript).not.toHaveBeenCalled();
+  });
+
+  it("finds the transcript under any config dir", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "gateway-title-"));
+    const dirs = [path.join(root, "a"), path.join(root, "b")];
+    await mkdir(path.join(root, "b", "projects", "p"), { recursive: true });
+    await writeFile(path.join(root, "b", "projects", "p", `${id}.jsonl`), titled("Kept"));
+    expect(await conversationIo.readTranscript(dirs, id)).toBe(titled("Kept"));
+    expect(await conversationIo.readTranscript([path.join(root, "a")], id)).toBeNull();
+    await rm(root, { recursive: true });
   });
 });
 
