@@ -193,15 +193,14 @@ describe("phone frame", () => {
     expect(screen.getByText("Loading…")).toBeTruthy();
   });
 
-  it("keeps Settings open when the space beside the card is tapped", async () => {
+  it("shows Settings as a plain section, with a labelled theme switch and no Done", () => {
     fakeBackend();
     app();
     click(/^More/);
     click(/^Settings/);
-    fireEvent.click(screen.getByRole("dialog", { name: "Settings" }));
-    await act(() => new Promise<void>((r) => { setTimeout(r, 30); }));
+    expect(screen.getByText("Theme")).toBeTruthy();
     expect(screen.getByText("Scroll speed")).toBeTruthy();
-    click("Done");
-    await waitFor(() => { expect(screen.queryByText("Scroll speed")).toBeNull(); });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
   });
 });

@@ -115,7 +115,7 @@ export function HealthPanel({ snapshot, streamDown, labelFor, onClose, onSnapsho
     <aside id="health-panel" className={`${className} border-border flex flex-col overflow-hidden bg-card`}>
       <div className="px-3 py-2 border-b border-border flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <span className="text-foreground text-sm font-semibold">Health</span>
+          <span data-title className="text-foreground text-sm font-semibold">Health</span>
           <span className="text-xs text-muted-foreground">
             corral {version ?? "—"} · {checkedAt === null ? "never checked" : relativeTime(checkedAt)}
           </span>

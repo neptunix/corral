@@ -244,8 +244,9 @@ export function TaskEditModal({
       <div className={fullScreen ? "w-full min-h-0 flex flex-col" : "bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col"} onClick={(e) => { e.stopPropagation(); }}>
         {header}
 
-        <div className="flex flex-col gap-3 px-4 sm:px-6 pt-5 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-foreground font-semibold">Edit task</h2>
+        <div className={`flex flex-col gap-3 px-4 sm:px-6 ${header === undefined ? "pt-5" : "pt-3"} pb-3.5 sm:flex-row sm:items-center sm:justify-between`}>
+          {/* A phone header already names the card. */}
+          <h2 className={header === undefined ? "text-foreground font-semibold" : "hidden"}>Edit task</h2>
           {/* Locked while a spawn is in flight: leaving this tab would put Save and Delete — both of
               which close the modal — back within reach of a click that would race the spawn's result. */}
           <div role="tablist" aria-label="Edit task sections" className="flex gap-[3px] p-[3px] bg-muted rounded-lg">

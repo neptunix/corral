@@ -52,7 +52,7 @@ export function PhoneCard({ boardId, task, meta, atMs, envs, onPush }: Props): J
                 onClick={() => { onPush({ kind: "card", boardId, taskId: task.id }); }}
                 className="flex min-h-11 w-full min-w-0 items-start gap-3 py-1 text-left">
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold [overflow-wrap:anywhere]">{title}</span>
+            <span className="line-clamp-3 font-semibold [overflow-wrap:anywhere]">{title}</span>
             <span id={metaId} className="block truncate text-xs text-muted-foreground">{meta}</span>
           </span>
           <span id={ageId} className="shrink-0 text-xs text-muted-foreground">{working ? "now" : ageLabel(atMs)}</span>
