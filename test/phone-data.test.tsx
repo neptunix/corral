@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  boardFrame, boardState, card, emit, fakeBackend, globalState, stream, task,
+  boardFrame, boardState, card, emit, fakeBackend, globalState, link, stream, task,
 } from "./fixtures/phone";
 import { usePhoneData } from "../web/src/phone/use-phone-data";
 
@@ -74,6 +74,34 @@ describe("usePhoneData", () => {
     expect(result.current.stale).toBe(true);
     emit(boardState("b1", "One", [task("t1", "fresh")]));
     expect(result.current.stale).toBe(false);
+  });
+
+  it("prefers a newer Recent copy over an earlier visit's board data", () => {
+    fakeBackend();
+    const { result, rerender } = data("b1");
+    emit(boardState("b1", "One", [task("t1", "soup", [link("p1")])]));
+    rerender({ id: null });
+    emit(globalState({
+      recent: [card("b1", task("t1", "soup", [link("p1", "blocked")])), card("b1", task("t2", "added since"))],
+      waitingByBoard: {},
+    }));
+    rerender({ id: "b1" });
+    const { tasks, current } = result.current.boardTasks("b1");
+    expect(tasks.map((t) => t.title)).toEqual(["soup", "added since"]);
+    expect(tasks[0]?.sessions[0]?.live?.status).toBe("blocked");
+    expect(current).toBe(false);
+  });
+
+  it("speaks for a board's cards only once the current stream has answered", () => {
+    fakeBackend();
+    const { result, rerender } = data("b1");
+    emit(boardState("b1", "One", [task("t1", "soup")]));
+    expect(result.current.boardTasks("b1").current).toBe(true);
+    rerender({ id: null });
+    rerender({ id: "b1" });
+    expect(result.current.boardTasks("b1").current).toBe(false);
+    emit(boardState("b1", "One", []));
+    expect(result.current.boardTasks("b1")).toEqual({ tasks: [], current: true });
   });
 
   it("seeds a board from REST and drops it when the stream says it is gone", async () => {

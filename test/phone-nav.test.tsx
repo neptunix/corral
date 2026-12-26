@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePhoneNav } from "../web/src/phone/use-phone-nav";
 
 beforeEach(() => { window.history.replaceState(null, ""); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const nav = () => renderHook(() => usePhoneNav(), { wrapper: StrictMode });
 const settle = () => act(() => new Promise<void>((r) => { setTimeout(r, 30); }));
@@ -29,8 +29,16 @@ describe("usePhoneNav", () => {
     const { result } = nav();
     act(() => { result.current.push(card); });
     act(() => { result.current.pop(); });
-    await waitFor(() => { expect(kinds(result)).toEqual([]); });
-    expect(window.history.state).toBeNull();
+    expect(kinds(result)).toEqual([]);
+    await waitFor(() => { expect(window.history.state).toBeNull(); });
+  });
+
+  it("asks the guard on pop() too", () => {
+    const { result } = nav();
+    act(() => { result.current.push(card); });
+    act(() => { result.current.setGuard(() => false); });
+    act(() => { result.current.pop(); });
+    expect(kinds(result)).toEqual(["card"]);
   });
 
   it("refuses Back twice in a row by going forward to the same entry, never pushing", async () => {
@@ -91,6 +99,82 @@ describe("usePhoneNav", () => {
     await waitFor(() => { expect(window.history.state).toBeNull(); });
     expect(result.current.screen).toBe("board");
     expect(kinds(result)).toEqual([]);
+  });
+
+  it("stays usable when the browser drops a traversal", () => {
+    const { result } = nav();
+    vi.useFakeTimers();
+    vi.spyOn(window.history, "go").mockImplementation(() => undefined);
+    const lose = () => { act(() => { vi.advanceTimersByTime(5_000); }); };
+    act(() => { result.current.push(card); });
+    act(() => { result.current.push({ kind: "more" }); });
+    act(() => { result.current.pop(); });
+    expect(kinds(result)).toEqual(["card"]);
+    lose();
+    act(() => { result.current.pop(); });
+    expect(kinds(result)).toEqual([]);
+    act(() => { result.current.push({ kind: "more" }); });
+    expect(kinds(result)).toEqual(["more"]);
+    act(() => { result.current.go("board"); });
+    expect(result.current.screen).toBe("board");
+    expect(kinds(result)).toEqual([]);
+    lose();
+    act(() => { result.current.push(card); });
+    expect(kinds(result)).toEqual(["card"]);
+  });
+
+  const refusedOnce = () => {
+    const hook = nav();
+    act(() => { hook.result.current.push(card); });
+    const guard = vi.fn(() => true).mockReturnValueOnce(false);
+    act(() => { hook.result.current.setGuard(guard); });
+    const go = vi.spyOn(window.history, "go").mockImplementation(() => undefined);
+    return { ...hook, guard, go };
+  };
+  const userBack = () => { act(() => { window.dispatchEvent(new PopStateEvent("popstate", { state: null })); }); };
+
+  it("keeps the layer when Back is pressed again before the refused one is undone", () => {
+    const { result, guard, go } = refusedOnce();
+    guard.mockReset().mockReturnValue(false);
+    vi.useFakeTimers();
+    window.history.replaceState(null, "");
+    userBack();
+    userBack();
+    expect(guard).toHaveBeenCalledTimes(2);
+    expect(go.mock.calls).toEqual([[1], [1]]);
+    expect(kinds(result)).toEqual(["card"]);
+    // The forward traversal yields nothing, so the entry is pushed instead.
+    act(() => { vi.advanceTimersByTime(5_000); });
+    expect(window.history.state).toEqual({ corralDepth: 1 });
+  });
+
+  it("closes the layer on pop() while the refused Back is being undone", () => {
+    const { result } = refusedOnce();
+    window.history.replaceState(null, "");
+    userBack();
+    act(() => { result.current.pop(); });
+    expect(kinds(result)).toEqual([]);
+  });
+
+  it("applies pop() and go() made in the same tick", async () => {
+    const { result } = nav();
+    act(() => { result.current.push(card); });
+    act(() => { result.current.push({ kind: "more" }); });
+    act(() => { result.current.pop(); result.current.go("board"); });
+    expect(result.current.screen).toBe("board");
+    expect(kinds(result)).toEqual([]);
+    await waitFor(() => { expect(window.history.state).toBeNull(); });
+  });
+
+  it("does not reopen a closed layer on Forward", async () => {
+    const { result } = nav();
+    act(() => { result.current.push(card); });
+    act(() => { window.history.back(); });
+    await waitFor(() => { expect(kinds(result)).toEqual([]); });
+    act(() => { window.history.forward(); });
+    await settle();
+    expect(kinds(result)).toEqual([]);
+    expect(window.history.state).toBeNull();
   });
 
   it("keeps a push made right after a screen change", async () => {

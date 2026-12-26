@@ -8,7 +8,8 @@ import { api } from "../lib/api";
 import { useEventSource } from "../useEventSource";
 
 export interface BoardTasks {
-  readonly known: boolean;
+  /** The current stream has delivered this board, so a task missing here is really gone. */
+  readonly current: boolean;
   readonly tasks: readonly EnrichedTask[];
 }
 
@@ -18,7 +19,7 @@ export interface PhoneData {
   readonly boardsError: string | null;
   readonly recent: readonly RecentCard[] | null;
   readonly boardState: BoardState | null;
-  /** A board's tasks; Recent's copies stand in only until the board itself has been heard from. */
+  /** A board's tasks, each from whichever of the board's data and Recent is newer. */
   readonly boardTasks: (boardId: string) => BoardTasks;
   readonly waitingByBoard: Readonly<Record<string, number>>;
   readonly global: GlobalState | null;
@@ -134,8 +135,12 @@ export function usePhoneData(boardId: string | null): PhoneData {
 
   const boardTasks = (id: string): BoardTasks => {
     const slot = cache.boards[id];
-    if (slot !== undefined) return { known: true, tasks: slot.value?.tasks ?? [] };
-    return { known: false, tasks: (cache.recent?.value ?? []).filter((c) => c.boardId === id).map((c) => c.task) };
+    const tasks = new Map((slot?.value?.tasks ?? []).map((t) => [t.id, t]));
+    const { recent } = cache;
+    if (recent !== null && (slot === undefined || recent.seq > slot.seq)) {
+      for (const c of recent.value) if (c.boardId === id) tasks.set(c.task.id, c.task);
+    }
+    return { current: slot?.epoch === current.epoch, tasks: [...tasks.values()] };
   };
 
   const boardSlot = boardId === null ? null : cache.boards[boardId] ?? null;

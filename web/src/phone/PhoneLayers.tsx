@@ -60,7 +60,7 @@ export function PhoneLayers({ nav, data, waiting, problems, diagnostics, onDiagn
                    className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-foreground">
             <PhoneHeader title={title} onBack={nav.pop} />
             <StreamNotice streamDown={data.streamDown} />
-            {layer.kind === "card" ? <CardScreen task={task} gone={board?.known === true} stale={data.stale} />
+            {layer.kind === "card" ? <CardScreen task={task} gone={board?.current === true} stale={data.stale} />
               : layer.kind === "more" ? <MoreMenu waiting={waiting} problems={problems} onOpen={nav.push} />
                 : <MoreScreens kind={layer.kind} data={data} diagnostics={diagnostics} onDiagnostics={onDiagnostics}
                                onPush={nav.push} onBack={nav.pop} />}
