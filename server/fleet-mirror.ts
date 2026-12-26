@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 
-import { writeAtomic } from "./atomic-store.ts";
+import { ensureGitignoreLine, writeAtomic } from "./atomic-store.ts";
 import { runGit } from "./git.ts";
 import { UUID_RE } from "./herdr.ts";
 import { displacingName } from "./link-name.ts";
@@ -250,18 +250,7 @@ export async function ensureMirrorGitignore(
   dataDir: string,
   gitFn: (cwd: string, args: readonly string[]) => Promise<void> = runGit,
 ): Promise<void> {
-  const giPath = path.join(dataDir, ".gitignore");
-  const line = `${FLEET_MIRROR_FILENAME}*`;
-  let content = "";
-  try {
-    content = readFileSync(giPath, "utf8");
-  } catch {
-    // absent → created below
-  }
-  if (!content.split("\n").some((l) => l.trim() === line)) {
-    const next = content === "" || content.endsWith("\n") ? `${content}${line}\n` : `${content}\n${line}\n`;
-    writeAtomic(giPath, next);
-  }
+  ensureGitignoreLine(path.join(dataDir, ".gitignore"), `${FLEET_MIRROR_FILENAME}*`);
   try {
     await gitFn(dataDir, ["rm", "--cached", "--ignore-unmatch", "-q", FLEET_MIRROR_FILENAME]);
   } catch (err) {

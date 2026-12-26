@@ -46,8 +46,9 @@ helper scripts hard-depend on `jq` and are deliberately best-effort, so without 
 nothing and log nothing: the cards just show no metrics, which is indistinguishable from "no
 data yet" — and corral's own self-diagnostics report a missing `jq` as a fatal verdict. corral
 appends `--name` (and, when chosen, `--model` / `--remote-control`) to every
-non-resume launch, and only `--remote-control` to a resume that asks for it; this has only been verified against Claude Code 2.1.232 — an older CLI
-lacking one of these flags will fail the launch visibly in the pane. The cross-session messaging
+non-resume launch; this has only been verified against Claude Code 2.1.232 — an older CLI
+lacking one of these flags will fail the launch visibly in the pane. A resume gets only
+`--remote-control`, when it asks for it; the 2.1.232 check does not cover that. The cross-session messaging
 the corral skill describes was verified on that same build; per the Claude Code changelog it landed
 in 2.1.224, which is older than anything available here to check against.
 
@@ -783,6 +784,8 @@ The dirs you install into must match each environment's `claudeConfigDirs` in
   by default. While it is on, whoever uses its Claude account can read your sessions' screens and
   edit cards, and can start, resume and close sessions after approving each action. The approvals
   are Claude Code permission rules that corral writes; the corral server does not enforce them.
+  Whoever uses that account also has a Claude Code session with that account's shell access on this
+  machine, so the approvals do not limit everything it can do.
 - **Outbound traffic is nameable** — `ssh` to whichever remote environments you configured is
   inherent to using them and has no switch; on top of that, two optional checks can be turned off
   independently: the self-diagnostics remote probe's own SSH round (`REMOTE_PROBE_ENABLED`), and
@@ -1064,6 +1067,8 @@ tab, under Devices. It is a Claude Code Remote Control server that corral runs f
 herdr workspace. Each conversation you open on it is a dispatcher that works with your boards and
 sessions through corral's tools. It is off by default.
 
+It is verified with Claude Code 2.1.358 and herdr 0.8.2.
+
 **Before you turn it on**
 
 - Register corral's [MCP server](#mcp-server) under the name `corral`, at user scope, for the
@@ -1115,17 +1120,23 @@ you are done. While the gateway runs, the panel lists each conversation with its
 is busy, a link that opens it in claude.ai/code, and an **End and archive** button.
 
 "End and archive" stops the conversation and moves it to the archive, as archiving in the app does.
+It depends on how that Claude Code version behaves.
+
+The server opens one empty conversation by itself when it starts, so the count may start at 1.
 
 **When things stop**
 
 - A sleeping or powered-off computer cannot be reached.
 - corral starts a server that has exited again, at most once a minute. A conversation that was open
   before may not come back.
+- A server that keeps exiting shows mostly as "Starting", with its last lines and the time of the
+  next attempt.
 - A server that is still running but shows an unexpected screen is reported as not working and is
   not restarted. Look at its terminal.
 - Stopping corral leaves the server running; corral takes it over at its next start. Nothing
   restarts it while corral is down.
-- Turning the gateway off stops the server and ends its conversations.
+- Turning the gateway off stops the server and ends its conversations, but leaves them unarchived
+  in the app.
 
 The gateway's own pane does not appear on the board, in Unassigned or in the fleet.
 

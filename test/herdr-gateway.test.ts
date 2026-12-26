@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HerdrEnv } from "../environments.ts";
+import { classifyPane } from "../server/gateway/pane.ts";
 import { paneInterrupt, paneProcesses, readVisible, type ExecFn } from "../server/herdr.ts";
 
 const ENV: HerdrEnv = { id: "local", label: "local", kind: "local", claudeConfigDirs: [], spawnCommand: "claude", repos: {} };
@@ -37,6 +38,19 @@ describe("paneProcesses", () => {
   it("reads a process without argv as an empty list", async () => {
     const p = await paneProcesses(ENV, "w1:p1", out(info([{ pid: 2, cwd: "/repo/path" }])));
     expect(p?.processes).toEqual([{ pid: 2, argv: [], cwd: "/repo/path" }]);
+  });
+
+  it("tolerates processes without a directory or argv beside the server", async () => {
+    const p = await paneProcesses(ENV, "w1:p1", out(info([
+      { pid: 2, argv: ["claude", "remote-control"], cwd: "/repo/path" },
+      { pid: 3, argv: ["a"], cwd: null },
+      { pid: 4, argv: ["b"] },
+      { pid: 5, argv: null, cwd: "/repo/path" },
+    ])));
+    expect(p?.processes.slice(1)).toEqual([
+      { pid: 3, argv: ["a"], cwd: "" }, { pid: 4, argv: ["b"], cwd: "" }, { pid: 5, argv: [], cwd: "/repo/path" },
+    ]);
+    expect(classifyPane(p, "/repo/path")).toEqual({ kind: "gateway", serverPid: 2 });
   });
 });
 

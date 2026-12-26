@@ -312,7 +312,11 @@ const ProcessInfoSchema = z.object({
   result: z.object({
     process_info: z.object({
       shell_pid: z.number(),
-      foreground_processes: z.array(z.object({ pid: z.number(), argv: z.array(z.string()).default([]), cwd: z.string() })),
+      foreground_processes: z.array(z.object({
+        pid: z.number(),
+        argv: z.array(z.string()).nullish().transform((v) => v ?? []),
+        cwd: z.string().nullish().transform((v) => v ?? ""),
+      })),
     }),
   }),
 });

@@ -49,7 +49,7 @@ afterEach(() => {
 async function harness(on: boolean) {
   const statePath = path.join(root, "gateway.json");
   if (on) writeFileSync(statePath, JSON.stringify({ enabled: true, env: "local", name: "box", paneId: "w1:p1" }));
-  const world = { pane: server, ignoresInterrupt: false, clock: 1_000_000, ended: [] as string[] };
+  const world = { pane: server, clock: 1_000_000, ended: [] as string[] };
   const gateway: GatewayManager = createGatewayManager({
     envs: ENVS, statePath, hostname: "host-name", port: 8787,
     now: () => world.clock,
@@ -60,7 +60,7 @@ async function harness(on: boolean) {
       readVisible: () => Promise.resolve(""),
       workspaceCreate: () => Promise.resolve({ workspaceId: "w2", rootTabId: "w2:t1", rootPaneId: "w2:p1" }),
       paneRun: () => Promise.resolve(),
-      paneInterrupt: () => { if (!world.ignoresInterrupt) world.pane = shell; return Promise.resolve(); },
+      paneInterrupt: () => { world.pane = shell; return Promise.resolve(); },
       closePane: () => Promise.resolve(),
     },
   });

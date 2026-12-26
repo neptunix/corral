@@ -6,6 +6,7 @@ import { GATEWAY_CAPACITY, type GatewayPhase, type GatewayStatus } from "../../s
 import { withMutex, writeAtomic } from "../atomic-store.ts";
 import type { closePane, paneInterrupt, paneProcesses, paneRun, readVisible, workspaceCreate } from "../herdr.ts";
 import { makeGuarded } from "../scheduler.ts";
+import type { ServerRef } from "./conversations.ts";
 import { launchLine } from "./folder.ts";
 import { classifyPane, type PaneOwner, readScreen } from "./pane.ts";
 
@@ -56,7 +57,7 @@ export interface GatewayManager {
   configure(p: Change): Promise<GatewayStatus>;
   status(): GatewayStatus;
   isHidden: (envId: string, paneId: string) => boolean;
-  server(): { env: HerdrEnv; pid: number; dir: string } | null;
+  server(): ServerRef | null;
 }
 
 export class GatewayRefusal extends Error {
@@ -299,7 +300,8 @@ export function createGatewayManager(deps: GatewayDeps): GatewayManager {
     isHidden: (envId, paneId) => live.ours && envId === state.env && paneId === state.paneId,
     server: () => {
       const env = localEnv(state.env);
-      return env === undefined || live.serverPid === null || dir === null ? null : { env, pid: live.serverPid, dir };
+      return env === undefined || live.serverPid === null || dir === null
+        ? null : { configDirs: env.claudeConfigDirs, dir, serverPid: live.serverPid };
     },
   };
 }

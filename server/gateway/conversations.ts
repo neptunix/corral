@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import type { GatewayConversation } from "../../shared/gateway-schema.ts";
 
-interface ServerRef {
+export interface ServerRef {
   readonly configDirs: readonly string[];
   readonly dir: string;
   readonly serverPid: number;

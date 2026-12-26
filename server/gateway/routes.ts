@@ -29,9 +29,6 @@ async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> 
   }
 }
 
-type ServerRef = NonNullable<ReturnType<GatewayManager["server"]>>;
-const refOf = ({ env, dir, pid }: ServerRef) => ({ configDirs: env.claudeConfigDirs, dir, serverPid: pid });
-
 export function mountGatewayRoutes(app: Hono, a: {
   readonly gateway: GatewayManager | undefined;
   readonly conversations?: GatewayConversationIo | undefined;
@@ -45,7 +42,7 @@ export function mountGatewayRoutes(app: Hono, a: {
     const server = m.server();
     if (server === null) return status;
     try {
-      const found = await io.list(refOf(server));
+      const found = await io.list(server);
       return { ...status, conversations: found.map(({ pid: _pid, ...rest }) => rest) };
     } catch (err) {
       console.warn(`[gateway] cannot list conversations: ${err instanceof Error ? err.message : String(err)}`);
@@ -75,7 +72,7 @@ export function mountGatewayRoutes(app: Hono, a: {
       return c.json(failure("validation", "expected a session uuid and {}"), 400);
     }
     const server = gateway.server();
-    if (server === null || (await io.end(refOf(server), sid)) === "not_found") {
+    if (server === null || (await io.end(server, sid)) === "not_found") {
       return c.json(failure("not_found", "no such conversation"), 404);
     }
     return c.json(await statusOf(gateway));

@@ -4,7 +4,7 @@ import path from "node:path";
 import { quote } from "shell-quote";
 
 import { GATEWAY_CAPACITY, OPERATOR_ALLOW, OPERATOR_ASK } from "../../shared/gateway-schema.ts";
-import { writeAtomic } from "../atomic-store.ts";
+import { ensureGitignoreLine, writeAtomic } from "../atomic-store.ts";
 
 const HOOK_SOURCE = path.join(import.meta.dirname, "../../scripts/gateway-title-hook.mjs");
 const HOOK_FILE = path.join(".claude", "title-hook.mjs");
@@ -46,15 +46,5 @@ export function launchLine(a: { spawnCommand: string; port: number }): string {
 
 /** Call BEFORE git.start(): the board store auto-commits `add -A`. */
 export function ensureGatewayGitignore(dataDir: string): void {
-  const giPath = path.join(dataDir, ".gitignore");
-  const line = "/gateway*";
-  let content = "";
-  try {
-    content = readFileSync(giPath, "utf8");
-  } catch {
-    // absent → created below
-  }
-  if (content.split("\n").some((l) => l.trim() === line)) return;
-  const sep = content === "" || content.endsWith("\n") ? "" : "\n";
-  writeAtomic(giPath, `${content}${sep}${line}\n`);
+  ensureGitignoreLine(path.join(dataDir, ".gitignore"), "/gateway*");
 }

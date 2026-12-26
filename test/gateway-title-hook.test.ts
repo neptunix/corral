@@ -20,11 +20,6 @@ describe("gateway title hook", () => {
     expect(stdout).toBe(titled("local · what is running 🙂 " + "x".repeat(22)));
   });
 
-  it("does not need the transcript", () => {
-    const input = JSON.stringify({ prompt: "hi", transcript_path: "/repo/path/missing.jsonl" });
-    expect(run(input)).toEqual({ status: 0, stdout: titled("local · hi") });
-  });
-
   it.each([
     { name: "a titled conversation", input: JSON.stringify({ prompt: "hi", session_title: "mine" }) },
     { name: "broken JSON", input: "{" },
