@@ -240,9 +240,9 @@ describe("view=recent", () => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
 
-  async function setup() {
+  async function setup(stub: Poller = poller) {
     const storage = createStorage(tmpDir);
-    const app = createApi({ poller, envs: ENVIRONMENTS, storage });
+    const app = createApi({ poller: stub, envs: ENVIRONMENTS, storage });
     await app.request("/api/boards", post({ label: "Test" }));
     const { id } = z.object({ id: z.string() }).parse(
       await (await app.request("/api/boards/test/tasks", post({ title: "T", status: "todo" }))).json());
@@ -271,6 +271,29 @@ describe("view=recent", () => {
     const frame = StreamFrameSchema.parse(await firstFrame(app, "/api/stream?view=recent"));
     expect(frame.waitingByBoard).toEqual({ test: 0 });
     expect(frame.recent?.map((c) => [c.boardId, c.boardLabel, c.task.id])).toEqual([["test", "Test", id]]);
+  });
+
+  const registryTime = 9_000_000_000_000;
+  const blocked: Poller = {
+    ...poller,
+    getSnapshot: () => ({ ...snap, sessions: snap.sessions.map((s) => ({ ...s, status: "blocked" })) }),
+    getRegistryUpdatedAt: () => new Map([["work-local:w1-1", registryTime]]),
+  };
+  const attentionAt = (since: number): Poller => ({
+    ...blocked,
+    getAttention: () => ({ "work-local:w1-1": { state: "blocked", since, sessionName: null, lastLines: "", captured: false } }),
+  });
+
+  it.each([
+    ["registry", blocked, registryTime],
+    ["attention", attentionAt(registryTime + 1), registryTime + 1],
+  ])("feeds live state and the %s time into the frame", async (_name, stub, expected) => {
+    const { app } = await setup(stub);
+    const global = StreamFrameSchema.parse(await firstFrame(app, "/api/stream?view=recent"));
+    const board = StreamFrameSchema.parse(await firstFrame(app, "/api/stream?view=recent&board=test"));
+    expect(global.waitingByBoard).toEqual({ test: 1 });
+    expect(board.waitingByBoard).toEqual({ test: 1 });
+    expect(global.recent?.[0]?.activityAtMs).toBe(expected);
   });
 
   it("with a board adds only the waiting counts to the board frame", async () => {

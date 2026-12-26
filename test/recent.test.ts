@@ -29,7 +29,7 @@ const board = (id: string, tasks: TaskInput[]): Board => BoardSchema.parse({
   tasks: tasks.map((t) => ({
     id: t.id, title: t.id, status: "todo", createdAt: 0, updatedAt: t.updatedAt ?? 0,
     sessions: t.sessions ?? [],
-    log: t.logAtMs === undefined ? [] : [{ atMs: t.logAtMs, source: "corral", kind: "note", text: "n" }],
+    log: t.logAtMs === undefined ? [] : [0, t.logAtMs].map((atMs) => ({ atMs, source: "corral", kind: "note", text: "n" })),
   })),
 });
 

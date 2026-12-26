@@ -20,7 +20,7 @@ import {
 import { descriptionRev } from "@shared/description-rev.ts";
 import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import { emptyDiagnostics } from "@shared/diagnostics-schema";
-import type { AttentionMap, PaneRead, SessionRow, Snapshot } from "@shared/schema";
+import type { PaneRead, SessionRow, Snapshot } from "@shared/schema";
 import { MoveTaskRequestSchema, UPLOAD_MAX_BYTES } from "@shared/schema";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -41,7 +41,7 @@ import { enrichTask } from "./enrich.ts";
 import type { FleetRestore } from "./fleet-restore.ts";
 import { closePane, listWorkspaces, paneIdentity, readPane, type ReadFn, UUID_RE } from "./herdr.ts";
 import { isLoopbackHost } from "./host-guard.ts";
-import { buildLiveIndex, type LiveIndex } from "./live-resolve.ts";
+import { buildLiveIndex } from "./live-resolve.ts";
 import type { Poller } from "./poller.ts";
 import { buildRecent, countWaiting } from "./recent.ts";
 import { writeRemoteFile } from "./remote-write.ts";
@@ -88,14 +88,7 @@ function buildUnassigned(boards: readonly Board[] | undefined, snapshot: Snapsho
   for (const board of boards) {
     for (const task of board.tasks) {
       for (const link of task.sessions) {
-        // Keep this pool the complement of enrichTask's binding — a live session is unassigned iff no
-        // card binds it (holds while live session UUIDs are unique per env, the same assumption
-        // buildLiveIndex's bySession index already makes). A link WITH a sessionId binds that UUID's live
-        // row, NOT whatever now holds its stored paneId, so it claims ONLY by sessionId: also claiming the
-        // paneId would hide a same-pane `/new` replacement (pane keeps its id, gets a NEW uuid; the stale
-        // link resolves by sessionId → detached). Churn (stale paneId, stable uuid at a new pane) stays
-        // excluded. A link WITHOUT a sessionId is legacy/best-effort → claim by paneId, as enrichTask
-        // binds it. (A live row whose sessionId is briefly null mid-`/new` surfaces to the pool by design.)
+        // Complement of enrichTask's binding: a link with a sessionId claims only by it, so a same-pane `/new` stays visible.
         if (link.sessionId !== null && link.sessionId !== "") assignedSessions.add(`${link.env}:${link.sessionId}`);
         else assignedPanes.add(`${link.env}:${link.paneId}`);
       }
@@ -104,26 +97,6 @@ function buildUnassigned(boards: readonly Board[] | undefined, snapshot: Snapsho
   return snapshot.sessions.filter((s) =>
     !assignedPanes.has(`${s.env}:${s.paneId}`) &&
     (s.sessionId === null || !assignedSessions.has(`${s.env}:${s.sessionId}`)));
-}
-
-function buildBoardState(board: Board, boards: readonly Board[], snapshot: Snapshot, index: LiveIndex, attention: AttentionMap, diagnostics: DiagnosticsSnapshot): BoardState {
-  const enrichedTasks = sortTasks(board.tasks).map((task) => enrichTask(task, index));
-
-  return {
-    // Not redundant with enrichTask dropping `log`: `board` carries its own copy
-    // of the task list, so leaving it whole would ship every log on every tick through the other half
-    // of the frame.
-    board: toBoardFrame(board),
-    tasks: enrichedTasks,
-    unassigned: buildUnassigned(boards, snapshot),
-    envs: snapshot.envs,
-    attention,
-    accounts: aggregateAccounts(snapshot.sessions),
-    // Set HERE, not only on the board-less payload: this function builds every board SSE frame and the
-    // `/api/state?board=…` response, which is the one path the web actually fetches. Omitted, the field
-    // would arrive as the schema's all-zero default — a green rail asserting health nobody measured.
-    diagnostics,
-  };
 }
 
 // ---------- request body schemas ----------
@@ -365,9 +338,13 @@ export function createApi(opts: {
     const boards = opts.storage?.getAllBoards();
     const index = buildLiveIndex(s.sessions);
     const attention = opts.poller.getAttention();
-    const frame = q.board !== null && boards !== undefined
-      ? buildBoardState(q.board, boards, s, index, attention, diagnosticsSnapshot())
-      : { unassigned: buildUnassigned(boards, s), envs: s.envs, attention, accounts: aggregateAccounts(s.sessions), diagnostics: diagnosticsSnapshot() };
+    const base: GlobalState = { unassigned: buildUnassigned(boards, s), envs: s.envs, attention, accounts: aggregateAccounts(s.sessions), diagnostics: diagnosticsSnapshot() };
+    const frame = q.board === null ? base : {
+      // `board` carries its own task list, so its logs must be stripped too.
+      board: toBoardFrame(q.board),
+      tasks: sortTasks(q.board.tasks).map((task) => enrichTask(task, index)),
+      ...base,
+    };
     if (!q.recent) return frame;
     if (q.boardId !== undefined) return { ...frame, waitingByBoard: countWaiting(boards ?? [], index) };
     const { cards, waitingByBoard } = buildRecent({
@@ -1272,9 +1249,7 @@ export function createApi(opts: {
     return c.json(rebuilt);
   });
 
-  // Bulk restore of the mirrored fleet after a herdr restart (docs spec: fleet mirror + restore).
-  // Board data is deliberately untouched: buildBoardState re-attaches card links by sessionId once a
-  // resumed session registers, and unassigned sessions reappear unassigned.
+  // Board data is untouched: enrichTask re-attaches card links by sessionId once the sessions are back.
   app.post("/api/fleet/restore", async (c) => {
     if (opts.fleetRestore === undefined) return c.json({ error: { code: "not_configured" } }, 503);
     const text = await c.req.text();
