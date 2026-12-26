@@ -6,7 +6,8 @@ import {
 } from "../lib/terminal-prefs";
 
 interface Props {
-  readonly onClose: () => void;
+  /** Absent: a plain section of the page, with nothing to close. */
+  readonly onClose?: () => void;
 }
 
 // App-wide operator preferences. Everything here is per-device (localStorage), which is the point for
@@ -17,7 +18,7 @@ export function SettingsModal({ onClose }: Props): JSX.Element {
   // Esc closes, as it does in every other modal here.
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onClose?.();
     }
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); };
@@ -31,6 +32,46 @@ export function SettingsModal({ onClose }: Props): JSX.Element {
     writeTerminalPrefs({ scrollSpeed: next });
   }
 
+  const terminal = (
+    <div className="px-6">
+      <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-2.5">Terminal</div>
+      <div className="flex items-baseline justify-between mb-2">
+        <label htmlFor="scroll-speed" className="text-foreground text-sm">Scroll speed</label>
+        <span className="text-foreground text-sm tabular-nums">{scrollSpeed}×</span>
+      </div>
+      <input
+        id="scroll-speed"
+        type="range"
+        className="w-full accent-primary"
+        min={SCROLL_SPEED_MIN}
+        max={SCROLL_SPEED_MAX}
+        step={1}
+        value={scrollSpeed}
+        onChange={(e) => { update(Number(e.target.value)); }}
+      />
+      <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
+        <span>{SCROLL_SPEED_MIN}× slower</span>
+        <span>{SCROLL_SPEED_MAX}× faster</span>
+      </div>
+    </div>
+  );
+  const reset = (
+    <button
+      onClick={() => { update(SCROLL_SPEED_DEFAULT); }}
+      className="px-1 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+    >
+      Reset to default
+    </button>
+  );
+
+  if (onClose === undefined) {
+    return (
+      <div className="pt-6">
+        {terminal}
+        <div className="flex justify-end px-6 pt-3 pb-6">{reset}</div>
+      </div>
+    );
+  }
   return (
     <div
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
@@ -44,34 +85,9 @@ export function SettingsModal({ onClose }: Props): JSX.Element {
         onClick={(e) => { e.stopPropagation(); }}
       >
         <h2 className="text-foreground font-semibold px-6 pt-6 pb-4">Settings</h2>
-        <div className="px-6">
-          <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-2.5">Terminal</div>
-          <div className="flex items-baseline justify-between mb-2">
-            <label htmlFor="scroll-speed" className="text-foreground text-sm">Scroll speed</label>
-            <span className="text-foreground text-sm tabular-nums">{scrollSpeed}×</span>
-          </div>
-          <input
-            id="scroll-speed"
-            type="range"
-            className="w-full accent-primary"
-            min={SCROLL_SPEED_MIN}
-            max={SCROLL_SPEED_MAX}
-            step={1}
-            value={scrollSpeed}
-            onChange={(e) => { update(Number(e.target.value)); }}
-          />
-          <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-            <span>{SCROLL_SPEED_MIN}× slower</span>
-            <span>{SCROLL_SPEED_MAX}× faster</span>
-          </div>
-        </div>
+        {terminal}
         <div className="flex justify-end gap-2 px-6 pt-5 pb-6">
-          <button
-            onClick={() => { update(SCROLL_SPEED_DEFAULT); }}
-            className="px-1 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-          >
-            Reset to default
-          </button>
+          {reset}
           <button
             onClick={onClose}
             className="px-3 py-1.5 bg-primary text-primary-foreground text-sm rounded"

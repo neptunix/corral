@@ -65,8 +65,8 @@ export function TaskLogTab({ boardId, taskId, logCount, lastLogAtMs }: Props): J
 
   return (
     <div role="tabpanel">
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <div className="flex items-baseline gap-2 text-xs text-muted-foreground min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3">
+        <div className="flex items-baseline gap-2 text-xs text-muted-foreground whitespace-nowrap min-w-0">
           <span>{load.state === "ready" ? counts.headline : load.state === "loading" ? "loading…" : "log not read"}</span>
           {load.state === "ready" && all.length > 0 && <span className="text-muted-foreground/60">{counts.detail}</span>}
         </div>

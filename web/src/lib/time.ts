@@ -8,6 +8,10 @@ export function relativeTime(ms: number, now: number = Date.now()): string {
   return `${String(Math.floor(h / 24))}d ago`;
 }
 
+export function ageLabel(ms: number, now: number = Date.now()): string {
+  return now - ms < 60_000 ? "now" : relativeTime(ms, now).replace(" ago", "");
+}
+
 // resetsAt is a Unix epoch in SECONDS (Claude rate_limits.*.resets_at). Renders the time remaining
 // as "Nd Nh" (>= 1 day) or "Nh Nm" (< 1 day). Past / null → "—". Mirrors the statusline script.
 export function resetCountdown(resetsAtEpochSec: number | null, now: number = Date.now()): string {

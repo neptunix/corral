@@ -21,12 +21,7 @@ import type { Storage } from "./storage.ts";
 // concurrent writes on the same board, and the backfill is recomputed inside the mutex against the
 // freshly-read board so a concurrent edit can't be clobbered.
 //
-// Identity caveat (accepted): a null-sessionId link is identifiable ONLY by its paneId — that is the
-// whole reason we're backfilling — so we must key the backfill on paneId. If that paneId were reused by
-// a DIFFERENT agent before we backfill, we'd persist the wrong id. The window is tiny: the dominant
-// source of null links is a fresh spawn, which the poller backfills within one interval (~30 s), so
-// poisoning needs a herdr restart that reassigns the pane inside that window. Once a link has an id,
-// buildBoardState resolves by sessionId (not paneId), so the durable read path stays id-safe.
+// Accepted: a null-sessionId link is backfilled by paneId, so a pane reused before that (~30 s) persists the wrong id.
 
 // The name a stored link SHOULD carry, or null to leave it alone. Called from both the pre-scan and
 // the write callback rather than writing the condition twice, so the two cannot drift apart — and the

@@ -1,16 +1,7 @@
-import type { RegistryStatus } from "@shared/schema";
+import type { SessionStateFields, SessionStateTone } from "@shared/session-state";
 
-/**
- * The four fields this needs, structurally — so it works on BOTH an enriched card link
- * (`LiveSessionData`) and a raw unassigned row (`SessionRow`), which carry the same field names. A
- * `LiveSessionData`-only signature would have forced an adapter at the Unassigned view.
- */
-export interface SessionStateFields {
-  readonly status: string;
-  readonly claudeStatus: string | null;
-  readonly waitingFor: string | null;
-  readonly registryStatus: RegistryStatus | null;
-}
+export { isLiveLink, sessionStateTone } from "@shared/session-state";
+export type { SessionStateFields, SessionStateTone } from "@shared/session-state";
 
 /**
  * What a session row says. Claude's own state wins over herdr's `agent_status` when corral has it, and
@@ -42,14 +33,6 @@ export function sessionStateLabel(s: SessionStateFields | null): string {
   return s.claudeStatus;
 }
 
-/**
- * The colour of the dot beside the label. `unavailable` is separate from `unknown` because sharing a
- * colour with `idle` is the exact failure registryStatus exists to prevent: "corral could not read
- * this" must not look like "at rest". `unknown` is the quiet default — no claim, no alarm.
- */
-export type SessionStateTone =
-  | "working" | "attention" | "idle" | "done" | "unavailable" | "unknown";
-
 // Keyed by tone, NOT by herdr's agent_status — the dot and the label must come from one decision.
 // `unknown` keeps the class the herdr-keyed lookup fell back to, so the closing/resuming transients are
 // not repainted; the values are pinned in test/ui-safety.test.ts. It lives beside the tone rather than
@@ -62,38 +45,6 @@ export const TONE_DOT: Record<SessionStateTone, string> = {
   unavailable: "bg-amber-400 light:bg-amber-600",
   unknown: "bg-slate-500",
 };
-
-/** herdr's `agent_status` vocabulary; anything else (the closing/resuming synthetics) is no claim. */
-function herdrTone(status: string): SessionStateTone {
-  if (status === "working") return "working";
-  if (status === "blocked") return "attention";
-  if (status === "done") return "done";
-  if (status === "idle") return "idle";
-  return "unknown";
-}
-
-/**
- * The dot's tone — a SIBLING of sessionStateLabel, same fields and same branch order. Never a lookup
- * on the string the label returns ("waiting · input needed" is not a key), and never derived from
- * herdr's `status` alone: that is how the dot came to contradict the words next to it.
- */
-export function sessionStateTone(s: SessionStateFields | null): SessionStateTone {
-  if (s === null) return "unknown";
-  if (s.registryStatus === null) return herdrTone(s.status);
-  if (s.registryStatus === "no-config-dirs") return herdrTone(s.status);
-  // "starting" claims nothing. sessionId stays null forever for a bare-shell agent and for any pane
-  // started outside a herdr context, so an activity colour here would be permanent and wrong.
-  if (s.registryStatus === "no-session-ref") return "unknown";
-  if (s.registryStatus !== "ok") return "unavailable";
-  if (s.claudeStatus === null) return herdrTone(s.status);
-  if (s.claudeStatus === "busy") return "working";
-  // The one Claude state that needs a human — same red as herdr's `blocked` and the attention feed.
-  if (s.claudeStatus === "waiting") return "attention";
-  if (s.claudeStatus === "idle" || s.claudeStatus === "shell") return "idle";
-  // A status this version of corral does not know. The label prints the word; the dot says corral
-  // cannot vouch for it, rather than painting a possibly-active session at rest.
-  return "unavailable";
-}
 
 /**
  * Text colours for the same tones — a SIBLING of TONE_DOT, which paints backgrounds. Every surface
@@ -128,24 +79,6 @@ export function worstTone(tones: readonly SessionStateTone[]): SessionStateTone 
   return worst;
 }
 
-/** Structural, like SessionStateFields — a card's session link, seen only through the field below. */
-interface MaybeLiveLink {
-  readonly live: { readonly detached: boolean } | null;
-}
-
-/**
- * Is this link a session that is actually RUNNING? A detached link points at a session that has
- * ended: the card still renders it, and it is still resumable, but nothing is behind it.
- *
- * ONE predicate decides this everywhere (the card's primary session, the closed-column confirmation,
- * the column marker), because the three surfaces disagreeing about which sessions are alive is a bug
- * with no symptom until someone acts on the wrong one. The `closing` synthetic already sets
- * `detached`, so this rule does move.
- */
-export function isLiveLink<T extends MaybeLiveLink>(s: T): s is T & { live: NonNullable<T["live"]> } {
-  return s.live !== null && !s.live.detached;
-}
-
 /**
  * Which SESSION a link points at. A spawn/attach race can persist two links resolving to one live
  * session, so every surface that counts or lists links collapses them on this key first — and they
@@ -158,4 +91,17 @@ export function isLiveLink<T extends MaybeLiveLink>(s: T): s is T & { live: NonN
  */
 export function sessionLinkKey(s: { readonly env: string; readonly paneId: string; readonly sessionId: string | null }): string {
   return `${s.env}:${s.paneId}:${s.sessionId ?? ""}`;
+}
+
+/** One link per session, the first: a spawn/attach race can persist two. */
+export function uniqueLinks<T extends { readonly env: string; readonly paneId: string; readonly sessionId: string | null }>(
+  links: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  return links.filter((s) => {
+    const key = sessionLinkKey(s);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

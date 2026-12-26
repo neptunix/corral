@@ -56,7 +56,7 @@ function seedStorage(): ReturnType<typeof createStorage> {
 
 const poller: Poller = {
   getSnapshot: () => snapshot,
-  getAttention: () => ({}),
+  getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   /* eslint-disable @typescript-eslint/no-empty-function */
   onSnapshot: () => () => {},
   pollOnce: async () => {},

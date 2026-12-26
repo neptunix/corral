@@ -52,7 +52,7 @@ function makeApi(sessions: readonly SessionRow[], b: Board = board()): {
   const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [...sessions] };
   const poller: Poller = {
     getSnapshot: () => snapshot,
-    getAttention: () => ({}),
+    getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
     /* eslint-disable @typescript-eslint/no-empty-function */
     onSnapshot: () => () => {},
     pollOnce: async () => {},

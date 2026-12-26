@@ -108,6 +108,41 @@ non-loopback `Host` rejection to catch this — a default `proxy_pass` sends the
 as the `Host`, so the check passes. Note also that the live terminal will **not** work through a
 proxy: its WebSocket Origin allowlist is loopback-only by design.
 
+## On a phone
+
+The same page has a phone layout. You get it on screens up to 639 px wide, and on touch screens up
+to 500 px high (a phone turned sideways). A narrow window on a computer gets it too. corral itself
+offers no way in from another device: it listens on loopback only and has no login — read
+[Security model](#security-model) and the paragraph on reverse proxies above before changing that.
+
+The bottom bar has three entries:
+
+- **Recent** — cards with sessions from all boards: those working now first, then by latest
+  activity. A card with a session waiting for you has a red outline, and the badge counts the
+  waiting sessions.
+- **Board** — one board, one column at a time. Tap the board name to switch boards.
+- **New** — writes a card and starts a session on it in one step.
+
+**⋯** in the header holds Unassigned sessions, Health, Usage and Settings.
+
+**Terminal.** Tap a live session to open it; tap a closed one to restore it. As on the desktop,
+opening a session takes the pane from any other viewer and resizes it to your screen.
+
+A session first opens with a **message field**, folded into a pencil button. You write there and
+send the text in one go, and the keyboard does not resize the terminal. The button beside the keys
+switches to **typing directly** into the terminal, where the keyboard does resize it. The device
+remembers your choice.
+
+The send button also presses Enter only when the session is working, idle or done. When it is
+waiting on you, when its state cannot be read, or when the connection to the server is down, the
+button reads **Insert**: the text goes in and you press ⏎ yourself, so that Enter cannot confirm a
+permission prompt by accident.
+
+**Only on the desktop:** creating and configuring boards (columns, start commands, deleting),
+dragging cards (on a phone, change the card's Column field), the attention feed, adding a card
+without starting a session, detaching a session from a card, dropping files onto the terminal, and
+**Fix issues** in Health.
+
 ## Running herdr
 
 corral is a client: it talks to a herdr *server* over a unix socket and never starts one for you, so

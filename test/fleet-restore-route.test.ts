@@ -10,7 +10,7 @@ function stubPoller(): Poller {
   const snap: Snapshot = { envs: {}, sessions: [] };
   return {
     getSnapshot: () => snap,
-    getAttention: () => ({}),
+    getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
     onSnapshot: () => () => undefined,
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     pollOnce: async () => {},

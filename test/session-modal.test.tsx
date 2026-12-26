@@ -26,6 +26,7 @@ vi.mock("@xterm/xterm", () => {
     scrollToBottom(): void { /* not reached without a textarea */ }
     onData(): { dispose: () => void } { return { dispose: () => undefined }; }
     onSelectionChange(): { dispose: () => void } { return { dispose: () => undefined }; }
+    onRender(): { dispose: () => void } { return { dispose: () => undefined }; }
   }
   return { Terminal };
 });

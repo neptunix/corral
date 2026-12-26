@@ -47,18 +47,24 @@ describe("terminal prefs — round trip", () => {
 
   // A record from a build that predates the field must still parse — a failed parse would reset the
   // scroll speed along with it.
+  it("keeps the chosen input mode beside an older record's values", () => {
+    window.localStorage.setItem("corral.terminal.prefs", JSON.stringify({ scrollSpeed: 7, keyBarHidden: true }));
+    writeTerminalPrefs({ inputMode: "direct" });
+    expect(readTerminalPrefs()).toEqual({ scrollSpeed: 7, keyBarHidden: true, inputMode: "direct" });
+  });
+
   it("reads a record saved before keyBarHidden existed without losing the scroll speed", () => {
     window.localStorage.setItem(KEY, JSON.stringify({ scrollSpeed: 7 }));
-    expect(readTerminalPrefs()).toEqual({ scrollSpeed: 7, keyBarHidden: false });
+    expect(readTerminalPrefs()).toEqual({ scrollSpeed: 7, keyBarHidden: false, inputMode: "message" });
   });
 
   // Each writer sends only its own field; the other one has to survive.
   it("merges a one-field write over what is stored", () => {
     writeTerminalPrefs({ scrollSpeed: 7 });
     writeTerminalPrefs({ keyBarHidden: true });
-    expect(readTerminalPrefs()).toEqual({ scrollSpeed: 7, keyBarHidden: true });
+    expect(readTerminalPrefs()).toEqual({ scrollSpeed: 7, keyBarHidden: true, inputMode: "message" });
     writeTerminalPrefs({ scrollSpeed: 3 });
-    expect(readTerminalPrefs()).toEqual({ scrollSpeed: 3, keyBarHidden: true });
+    expect(readTerminalPrefs()).toEqual({ scrollSpeed: 3, keyBarHidden: true, inputMode: "message" });
   });
 
   // Private-mode Safari throws from the accessors themselves, so the whole object is replaced here —

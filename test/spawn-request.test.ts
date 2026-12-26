@@ -31,3 +31,10 @@ describe("buildSpawnRequest", () => {
     expect(buildSpawnRequest(base).spawnedBy).toBe("operator");
   });
 });
+
+describe("buildSpawnRequest with a brief", () => {
+  it("sends the brief and never a start command with it", () => {
+    expect(buildSpawnRequest({ ...base, brief: "Суп\n\nсварить", startCommand: "/plan" }))
+      .toEqual({ env: "work-local", targetWorkspaceId: null, repo: "repo", brief: "Суп\n\nсварить", spawnedBy: "operator" });
+  });
+});

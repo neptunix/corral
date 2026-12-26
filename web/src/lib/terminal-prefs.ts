@@ -17,18 +17,17 @@ export function clampScrollSpeed(value: number): number {
   return Math.round(Math.min(SCROLL_SPEED_MAX, Math.max(SCROLL_SPEED_MIN, value)));
 }
 
-// `keyBarHidden` carries a `.default` and must keep it: this schema parses as one object, so a value
-// stored by a build that predates the field would fail the whole parse and silently reset the scroll
-// speed with it. The default is what lets old records through intact.
+// A later field needs a `.default`, or a record from an older build fails the parse and resets the rest.
 const terminalPrefsSchema = z.object({
   scrollSpeed: z.number().transform(clampScrollSpeed),
   keyBarHidden: z.boolean().default(false),
+  inputMode: z.enum(["message", "direct"]).default("message"),
 });
 
 export type TerminalPrefs = z.infer<typeof terminalPrefsSchema>;
 
 function defaults(): TerminalPrefs {
-  return { scrollSpeed: SCROLL_SPEED_DEFAULT, keyBarHidden: false };
+  return { scrollSpeed: SCROLL_SPEED_DEFAULT, keyBarHidden: false, inputMode: "message" };
 }
 
 export function readTerminalPrefs(): TerminalPrefs {

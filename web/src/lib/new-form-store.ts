@@ -1,0 +1,43 @@
+import { z } from "zod";
+
+const FORM_KEY = "corral.phone.new";
+
+const NewFormSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  boardId: z.string().nullable(),
+  // A start command picked by hand, for one board; "" is "No command".
+  command: z.object({ boardId: z.string(), choice: z.string() }).nullable(),
+});
+
+export type NewForm = Readonly<z.infer<typeof NewFormSchema>>;
+
+export const EMPTY_NEW_FORM: NewForm = {
+  title: "", description: "", boardId: null, command: null,
+};
+
+// Storage may be denied or hold anything; either only loses the memory.
+export function readNewForm(): NewForm {
+  try {
+    const parsed = NewFormSchema.safeParse(JSON.parse(window.sessionStorage.getItem(FORM_KEY) ?? "null"));
+    return parsed.success ? parsed.data : EMPTY_NEW_FORM;
+  } catch {
+    return EMPTY_NEW_FORM;
+  }
+}
+
+export function writeNewForm(form: NewForm): void {
+  try {
+    window.sessionStorage.setItem(FORM_KEY, JSON.stringify(form));
+  } catch {
+    // Denied or full.
+  }
+}
+
+export function clearNewForm(): void {
+  try {
+    window.sessionStorage.removeItem(FORM_KEY);
+  } catch {
+    // Denied.
+  }
+}

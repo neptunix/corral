@@ -130,6 +130,29 @@ describe("createPoller", () => {
   });
 });
 
+describe("getRegistryUpdatedAt", () => {
+  it("maps a pane to its registry updatedAt, omitting records without one", async () => {
+    const base = row(A.id, "p1");
+    const p = createPoller({
+      envs: [A],
+      list: () => Promise.resolve([{ ...base, sessionId: "s1" }, { ...base, paneId: "p2", sessionId: "s2" }]),
+    });
+    await p.pollOnce();
+    p.applyRegistry(A, ok([{ sessionId: "s1", updatedAt: 1234 }, { sessionId: "s2" }]));
+    expect([...p.getRegistryUpdatedAt()]).toEqual([[`${A.id}:p1`, 1234]]);
+  });
+
+  it("yields no entry once the pane's session has changed", async () => {
+    let sessionId = "s1";
+    const p = createPoller({ envs: [A], list: () => Promise.resolve([{ ...row(A.id, "p1"), sessionId }]) });
+    await p.pollOnce();
+    p.applyRegistry(A, ok([{ sessionId: "s1", updatedAt: 1234 }]));
+    sessionId = "s2";
+    await p.pollOnce();
+    expect([...p.getRegistryUpdatedAt()]).toEqual([]);
+  });
+});
+
 describe("createPoller tab rename", () => {
   const SID = "11111111-2222-3333-4444-555555555555";
 

@@ -67,7 +67,7 @@ a thin app over herdr's CLI.
 - **REST API + SSE** + a thin **`herdr-board` CLI** for Claude-side task creation.
 - **Git-backed storage** in a dedicated local repo; debounced commits; per-file write mutex.
 - **v1 security hardening**: loopback bind, command-arg safety, input sanitization, XSS-safe render.
-- **Responsive / mobile-friendly** layout baked in (not actively tuned in v1).
+- **Phone layout** — a separate shell on narrow screens (§11).
 
 ### Non-Goals (v1) — model accommodates, not built
 - The LLM **agent** (watches sessions, summarizes, prioritizes, writes action items). Deferred;
@@ -318,6 +318,7 @@ reflects corral's own focus traffic, not whether the operator looked at the outp
 |---|---|---|
 | `GET` | `/api/state?board=<id>` | board + tasks enriched w/ live session **metadata** (status, ctxPct, model) + Unassigned pool + env reachability + attention feed. **Pane buffers NOT included here.** |
 | `GET` | `/api/stream?board=<id>` | **SSE** — pushes the enriched **metadata** snapshot each tick (JSON-encoded). Client auto-reconnects; server is stateless across reconnects (full snapshot each push). |
+| `GET` | `…?view=recent[&board=<id>]` (both routes above) | what the phone shell reads. Every frame adds `waitingByBoard` (sessions waiting on the operator, per board). Without `board` it also adds `recent`: cards that have a session link, from all boards, each with its board id and label and `activityAtMs` — cards with a working session first, then newest activity; the first 30 plus every card with a waiting session. Frames without the parameter are unchanged. |
 | `GET` | `/api/sessions/:env/:paneId/read?lines=N` | fetch a pane's text buffer on demand (card expand). Buffer is **not** in the SSE firehose. |
 | `POST` | `/api/focus` | `{env,paneId}|null` — frontend tells server which card is expanded → boosts that pane to the fast poll tier. In-memory, not persisted. |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/api/boards[/:bid]` | board CRUD. Delete detaches sessions back to pool (does not kill herdr sessions). |
@@ -438,7 +439,7 @@ exist in herdr across a state-loss restart — this limitation is explicit, not 
   preferred: clone Georgegriff/react-dnd-kit-tailwind-shadcn-ui wholesale — same stack.)
 - **Drag engine:** **`@dnd-kit/core` 6.3.1 + `@dnd-kit/sortable` 10.0.0** (the stable production
   line — **NOT** the experimental `@dnd-kit/react` 0.5.0). Configure `PointerSensor`/`TouchSensor`
-  with an activation delay/distance so card-drag doesn't fight vertical scroll on mobile (Kibo
+  with an activation delay/distance so card-drag doesn't fight vertical scroll on touch screens (Kibo
   does not set this).
 - **Layout:** board switcher · Kibo kanban columns from the board's `columns` · task cards (title,
   priority badge, session-status dots, comment count) · Unassigned pool drawer · Attention feed panel.
@@ -454,7 +455,15 @@ exist in herdr across a state-loss restart — this limitation is explicit, not 
 - **Live updates:** a `useEventSource` hook subscribes once to `/api/stream?board=…` (auto-reconnect);
   the metadata snapshot drives a board-state store (e.g. Zustand or React context) → React re-renders
   (keyed by task id). Optimistic local edits are overwritten by the next server snapshot.
-- **Mobile:** responsive columns (horizontal scroll / stack on narrow) via Tailwind. Baked in; not tuned in v1.
+- **Phone:** below 640 px wide, or on a touch screen up to 500 px high, `Root` renders a separate
+  shell (`web/src/phone/`) instead of the desktop tree
+  ([ADR 0013](../adr/0013-a-phone-gets-its-own-shell.md)): Recent, Board (one column at a time) and
+  New, with the card, terminal and other screens as full-screen layers. It has no drag. It reads
+  `/api/stream?view=recent`, adding `board` for the board on screen or the open card's or session's.
+  The terminal connection is shared with the desktop (`useSessionTerminal`). Input is a message
+  field (the default) or direct typing; with the field, the keyboard does not resize the pane, and a
+  message is submitted only when the session is working, idle or done and the stream is up —
+  otherwise it is inserted without Enter.
 
 ---
 
