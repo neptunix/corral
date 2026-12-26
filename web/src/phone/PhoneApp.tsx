@@ -4,15 +4,20 @@ import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 
 import { BoardScreen } from "./BoardScreen";
 import { BottomBar } from "./BottomBar";
+import { NewScreen } from "./NewScreen";
 import { PhoneHeader, StreamNotice } from "./PhoneHeader";
 import { PhoneLayers } from "./PhoneLayers";
 import { RecentScreen } from "./RecentScreen";
-import { NewScreen, STALE } from "./screens";
+import { STALE } from "./screens";
+import { useNewSession } from "./use-new-session";
 import { usePhoneData } from "./use-phone-data";
 import { usePhoneNav, type Layer, type PhoneScreen } from "./use-phone-nav";
 import { FinishedKeysContext } from "../components/AttentionMarks";
 import { countStates, documentTitle, finishedKeys } from "../lib/attention";
+import { readBoard, rememberBoard } from "../lib/column-pick";
 import { badgeCount, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
+import { useVisualViewport } from "../lib/use-visual-viewport";
+import { overlayStyle } from "../lib/visual-viewport";
 
 /** The open session's board, else the open card's, else the shown one. */
 function streamBoard(layers: readonly Layer[], shown: string | null): string | null {
@@ -24,7 +29,7 @@ function streamBoard(layers: readonly Layer[], shown: string | null): string | n
 
 export function PhoneApp(): JSX.Element {
   const nav = usePhoneNav();
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState(readBoard);
   const [boardId, setBoardId] = useState<string | null>(null);
   const shownBoard = nav.screen === "board" ? boardId : null;
   const data = usePhoneData(streamBoard(nav.layers, shownBoard));
@@ -45,10 +50,20 @@ export function PhoneApp(): JSX.Element {
   const unassignedWaiting = (data.global?.unassigned ?? []).filter(isWaiting).length;
   const waiting = Object.values(data.waitingByBoard).reduce((a, b) => a + b, 0);
 
+  const session = useNewSession(nav);
+  // The keyboard covers the bottom of `dvh`, and Start sits there.
+  const viewport = useVisualViewport(nav.screen === "new");
+
   const scrollRef = useRef<HTMLElement>(null);
   const lastScrolled = useRef<Element | null>(null);
   const select = (screen: PhoneScreen): void => {
-    if (screen !== "recent" || nav.screen !== "recent") { nav.go(screen); return; }
+    if (screen !== "recent" || nav.screen !== "recent") {
+      // A second tap on New would pop and re-push the start's entry without a gesture.
+      if (screen === "new" && nav.screen === "new") return;
+      nav.go(screen);
+      if (screen === "new") session.hold();
+      return;
+    }
     const cards = [...scrollRef.current?.querySelectorAll('[data-waiting="true"]') ?? []];
     const next = cards[(lastScrolled.current === null ? 0 : cards.indexOf(lastScrolled.current) + 1) % cards.length];
     if (next === undefined) return;
@@ -62,7 +77,8 @@ export function PhoneApp(): JSX.Element {
 
   return (
     <FinishedKeysContext.Provider value={finished}>
-      <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
+      <div style={overlayStyle(viewport)}
+           className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
         <PhoneHeader title={title} onTitle={nav.screen === "board" ? openBoards : undefined} more={{
           waiting: unassignedWaiting > 0,
           problems: problems > 0,
@@ -71,14 +87,14 @@ export function PhoneApp(): JSX.Element {
         <StreamNotice streamDown={data.streamDown} />
         <main ref={scrollRef} data-stale={nav.screen !== "new" && data.stale}
               className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden ${STALE}`}>
-          {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} onNew={() => { nav.go("new"); }} />
+          {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} onNew={() => { select("new"); }} />
             : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} />
-              : <NewScreen />}
+              : <NewScreen data={data} session={session} viewed={boardId} onPush={nav.push} />}
         </main>
         <BottomBar screen={nav.screen} waiting={waiting} onSelect={select} />
         <PhoneLayers nav={nav} data={data} waiting={unassignedWaiting} problems={problems}
                      diagnostics={held} onDiagnostics={setHeld}
-                     board={boardId} onPickBoard={setChosen} />
+                     board={boardId} onPickBoard={(id) => { rememberBoard(id); setChosen(id); }} />
       </div>
     </FinishedKeysContext.Provider>
   );

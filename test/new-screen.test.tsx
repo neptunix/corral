@@ -1,0 +1,392 @@
+// @vitest-environment jsdom
+import type { BoardFrame, EnrichedSessionLink, SpawnPreset } from "@shared/board-schema";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, globalState, link, task } from "./fixtures/phone";
+import { ThemeProvider } from "../web/src/components/ThemeProvider";
+import { PhoneApp } from "../web/src/phone/PhoneApp";
+
+vi.mock("../web/src/components/SessionModal", () => ({
+  SessionModal: (p: { readonly paneId: string; readonly title: string; readonly awaitAgent: boolean }) =>
+    <p data-testid="terminal">{`${p.paneId}|${p.title}|${String(p.awaitAgent)}`}</p>,
+}));
+
+type Reply = { readonly status: number; readonly body: unknown } | "lost";
+
+interface Server {
+  boards: BoardFrame[];
+  create: () => Promise<Reply>;
+  spawn: () => Promise<Reply>;
+  sessions: EnrichedSessionLink[];
+  envs: Record<string, { reachable: boolean; label?: string }>;
+  repos: { name: string }[];
+  readonly writes: { readonly method: string; readonly url: string; readonly body: unknown }[];
+  readonly reads: string[];
+}
+
+const ok = (body: unknown): Promise<Reply> => Promise.resolve({ status: 200, body });
+const refusal = (status: number, code: string, message: string): Promise<Reply> =>
+  Promise.resolve({ status, body: { error: { code, message } } });
+const lost = (): Promise<Reply> => Promise.resolve("lost");
+const spawned = { ...link("p9"), sessionId: null, idempotent: false };
+
+const PLAN: SpawnPreset = { id: "plan", title: "Plan first", text: "/plan" };
+
+function serve(over: Partial<Server> = {}): Server {
+  const server: Server = {
+    boards: [boardFrame("b1", "Kitchen"), { ...boardFrame("b2", "Garden"), spawnPresets: [PLAN], defaultSpawnPresetId: "plan" }],
+    create: () => ok(task("t1", "created")),
+    spawn: () => ok(spawned),
+    sessions: [],
+    envs: { laptop: { reachable: true, label: "Laptop" } },
+    repos: [{ name: "recipes-app" }],
+    writes: [], reads: [], ...over,
+  };
+  fakeBackend();
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    if (url === "/api/theme") return new Response("{}");
+    if (method === "GET") server.reads.push(url);
+    else server.writes.push({ method, url, body: z.string().transform((s): unknown => JSON.parse(s)).parse(init?.body) });
+    const reply = method === "POST" && url.endsWith("/spawn") ? await server.spawn()
+      : method === "POST" ? await server.create()
+        : method === "PATCH" ? { status: 200, body: task("t1", "updated") }
+          : url === "/api/boards" ? { status: 200, body: server.boards }
+            : url === "/api/state?view=recent" ? { status: 200, body: globalState({ envs: server.envs, recent: [], waitingByBoard: {} }) }
+              : url.endsWith("/spawn-targets") ? { status: 200, body: { spaces: [], repos: server.repos } }
+                : { status: 200, body: boardState(url.slice(-2), "Board", [task("t1", "created", server.sessions)]) };
+    if (reply === "lost") throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify(reply.body), { status: reply.status });
+  });
+  return server;
+}
+
+beforeEach(() => { window.history.replaceState(null, ""); fakeMatchMedia(true); });
+afterEach(() => {
+  cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+  window.localStorage.clear(); window.sessionStorage.clear();
+});
+
+const app = () => render(<StrictMode><ThemeProvider><PhoneApp /></ThemeProvider></StrictMode>);
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const click = (name: string | RegExp) => { fireEvent.click(button(name)); };
+const start = () => button(/^Start(ing…)?$/);
+const type = (label: string, value: string) => { fireEvent.change(screen.getByLabelText(label), { target: { value } }); };
+const valueOf = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+const choice = (label: string): HTMLSelectElement => {
+  const el = screen.getByText(label, { selector: "label" }).nextElementSibling;
+  if (!(el instanceof HTMLSelectElement)) throw new Error(`no select after ${label}`);
+  return el;
+};
+const settle = () => act(async () => { await new Promise<void>((r) => { setTimeout(r, 30); }); });
+const back = () => act(async () => { window.history.back(); await new Promise<void>((r) => { setTimeout(r, 30); }); });
+const ready = () => waitFor(() => { expect(choice("Where it runs").value).toBe("new:recipes-app"); });
+
+async function openNew(): Promise<void> {
+  app();
+  click("New");
+  await ready();
+}
+
+async function fillAndStart(title = "Fix sync", what = "Items disappear."): Promise<void> {
+  type("Title", title);
+  type("What to do", what);
+  click("Start");
+  await settle();
+}
+
+const methods = (server: Server) => server.writes.map((w) => `${w.method} ${w.url}`);
+const spawnBody = (server: Server) => server.writes.filter((w) => w.url.endsWith("/spawn")).at(-1)?.body;
+const AT = { env: "laptop", targetWorkspaceId: null, repo: "recipes-app", spawnedBy: "operator" };
+
+/** A reply the test releases by hand. */
+function held(): { readonly reply: () => Promise<Reply>; readonly release: (r: Reply) => Promise<void> } {
+  let resolve: (r: Reply) => void = () => undefined;
+  const promise = new Promise<Reply>((r) => { resolve = r; });
+  return { reply: () => promise, release: async (r) => { resolve(r); await settle(); } };
+}
+
+describe("New: what is sent", () => {
+  it("sends the task as a brief where the board has no default, then opens the terminal and empties the form", async () => {
+    const server = serve();
+    await openNew();
+    expect(choice("Where it runs").selectedOptions[0]?.textContent).toBe("Laptop · ＋ recipes-app");
+    click(/^Options/);
+    expect(choice("Start command").selectedOptions[0]?.textContent).toBe("Send the task");
+    await fillAndStart(" Починить синхронизацию ", "Записи пропадают.");
+    expect(server.writes[0]).toEqual({
+      method: "POST", url: "/api/boards/b1/tasks",
+      body: { title: "Починить синхронизацию", description: "Записи пропадают." },
+    });
+    expect(spawnBody(server)).toEqual({ ...AT, brief: "Починить синхронизацию\n\nЗаписи пропадают." });
+    expect(screen.getByTestId("terminal").textContent).toBe("p9|Починить синхронизацию|true");
+    expect(window.sessionStorage.getItem("corral.phone.new")).toBeNull();
+    await back();
+    expect(valueOf("Title")).toBe("");
+  });
+
+  it("sends a board's default start command, and neither for No command", async () => {
+    const server = serve();
+    await openNew();
+    fireEvent.change(screen.getByLabelText("Board"), { target: { value: "b2" } });
+    await ready();
+    await fillAndStart();
+    expect(spawnBody(server)).toEqual({ ...AT, startCommand: "/plan" });
+    await back();
+    click(/^Options/);
+    await ready();
+    fireEvent.change(choice("Start command"), { target: { value: "" } });
+    await fillAndStart();
+    expect(spawnBody(server)).toEqual(AT);
+  });
+
+  it("selects the other board's default when the board changes, and remembers the board", async () => {
+    serve();
+    await openNew();
+    click(/^Options/);
+    fireEvent.change(screen.getByLabelText("Board"), { target: { value: "b2" } });
+    expect(choice("Start command").selectedOptions[0]?.textContent).toBe("Plan first");
+    cleanup();
+    window.sessionStorage.clear();
+    await openNew();
+    expect(valueOf("Board")).toBe("b2");
+  });
+
+  it("keeps model and Remote Control under Options and sends them", async () => {
+    const server = serve();
+    await openNew();
+    expect(screen.queryByText("Remote Control")).toBeNull();
+    click(/^Options/);
+    fireEvent.change(choice("Model"), { target: { value: "opus" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await fillAndStart("T", "");
+    expect(spawnBody(server)).toEqual({ ...AT, model: "opus", remoteControl: true, brief: "T" });
+  });
+
+  it("offers the environment where there is more than one", async () => {
+    serve({ envs: { laptop: { reachable: true }, server: { reachable: true } } });
+    app();
+    click("New");
+    await waitFor(() => { expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Environment" }).value).toBe("laptop"); });
+  });
+});
+
+describe("New: which board", () => {
+  it("falls back to the board last viewed, and ignores a remembered one that is gone", async () => {
+    window.localStorage.setItem("corral.phone.new-board", "deleted");
+    window.localStorage.setItem("corral.phone.board", JSON.stringify("b2"));
+    serve();
+    await openNew();
+    expect(valueOf("Board")).toBe("b2");
+  });
+
+  it("persists the board picked on Board", async () => {
+    serve();
+    app();
+    click("Board");
+    await settle();
+    fireEvent.click(screen.getByRole("heading", { level: 1 }).querySelector("button")!);
+    click("Garden");
+    await settle();
+    expect(window.localStorage.getItem("corral.phone.board")).toBe(JSON.stringify("b2"));
+  });
+});
+
+describe("New: what blocks Start", () => {
+  it("needs a title and a place, and warns about an empty description", async () => {
+    serve();
+    await openNew();
+    expect(start().disabled).toBe(true);
+    expect(screen.getByText(/The description is empty/)).toBeTruthy();
+    type("Title", "   ");
+    expect(start().disabled).toBe(true);
+    type("Title", "T");
+    expect(start().disabled).toBe(false);
+    type("What to do", "x");
+    expect(screen.queryByText(/The description is empty/)).toBeNull();
+  });
+
+  it("stays disabled with nowhere to run", async () => {
+    serve({ repos: [] });
+    app();
+    click("New");
+    await waitFor(() => { expect(screen.getByText(/No spaces or configured repos/)).toBeTruthy(); });
+    type("Title", "T");
+    expect(start().disabled).toBe(true);
+  });
+
+  it("picks an environment that arrives after the screen is open", async () => {
+    const server = serve({ envs: {} });
+    app();
+    click("New");
+    await settle();
+    expect(start().disabled).toBe(true);
+    emit(globalState({ envs: { ...server.envs, laptop: { reachable: true } }, recent: [], waitingByBoard: {} }));
+    await ready();
+  });
+
+  it("creates and spawns once on a double tap", async () => {
+    const creating = held();
+    const server = serve({ create: creating.reply });
+    await openNew();
+    type("Title", "T");
+    const go = start();
+    act(() => { go.click(); go.click(); });
+    await creating.release({ status: 201, body: task("t1", "T") });
+    expect(methods(server)).toEqual(["POST /api/boards/b1/tasks", "POST /api/boards/b1/tasks/t1/spawn"]);
+  });
+});
+
+describe("New: a failed start", () => {
+  const failed = () => serve({ spawn: () => refusal(413, "too_large", "brief exceeds 32768 bytes") });
+
+  it("keeps the fields, locks the board and retries on the same card with the edited text", async () => {
+    const server = failed();
+    await openNew();
+    await fillAndStart("T", "long");
+    expect(screen.getByText("brief exceeds 32768 bytes")).toBeTruthy();
+    expect(valueOf("What to do")).toBe("long");
+    expect(screen.getByLabelText<HTMLSelectElement>("Board").disabled).toBe(true);
+    expect(button("Open card")).toBeTruthy();
+    expect(button("Start over")).toBeTruthy();
+    server.spawn = () => ok(spawned);
+    server.writes.length = 0;
+    type("What to do", "short");
+    click("Start");
+    await settle();
+    expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1", "POST /api/boards/b1/tasks/t1/spawn"]);
+    expect(server.writes[0]?.body).toEqual({ description: "short" });
+    expect(server.reads).toContain("/api/state?board=b1");
+    expect(spawnBody(server)).toEqual({ ...AT, brief: "T\n\nshort" });
+    expect(screen.getByTestId("terminal")).toBeTruthy();
+  });
+
+  it("does not write the card again when the form was not edited", async () => {
+    const server = failed();
+    await openNew();
+    await fillAndStart();
+    server.writes.length = 0;
+    click("Start");
+    await settle();
+    expect(methods(server)).toEqual(["POST /api/boards/b1/tasks/t1/spawn"]);
+  });
+
+  it("opens a session that has appeared on the card instead of starting another", async () => {
+    const server = failed();
+    await openNew();
+    await fillAndStart("T", "x");
+    const closed = link("p1");
+    server.sessions = [{ ...closed, live: null }, link("p7")];
+    server.writes.length = 0;
+    click("Start");
+    await settle();
+    expect(methods(server)).toEqual([]);
+    expect(screen.getByTestId("terminal").textContent).toBe("p7|T|true");
+  });
+
+  it("opens the card, and Start over forgets it", async () => {
+    const server = failed();
+    await openNew();
+    await fillAndStart();
+    click("Open card");
+    await waitFor(() => { expect(screen.getByRole("heading", { level: 1, name: "created" })).toBeTruthy(); });
+    await back();
+    await ready();
+    click("Start over");
+    expect(valueOf("Title")).toBe("");
+    expect(screen.queryByRole("button", { name: "Open card" })).toBeNull();
+    expect(screen.getByLabelText<HTMLSelectElement>("Board").disabled).toBe(false);
+    server.writes.length = 0;
+    await fillAndStart();
+    expect(methods(server)[0]).toBe("POST /api/boards/b1/tasks");
+  });
+
+  it("says the card may already exist when the reply to the create is lost", async () => {
+    serve({ create: lost });
+    await openNew();
+    await fillAndStart();
+    expect(screen.getByRole("alert").textContent).toMatch(/card may already exist/);
+    expect(valueOf("Title")).toBe("Fix sync");
+  });
+
+  it("says a session may still be starting when the reply to the spawn is lost", async () => {
+    serve({ spawn: lost });
+    await openNew();
+    await fillAndStart();
+    expect(screen.getByRole("alert").textContent).toMatch(/session may still be starting/);
+  });
+
+  it("restores the form and the card id after a reload", async () => {
+    const server = failed();
+    await openNew();
+    await fillAndStart("Суп", "сварить");
+    cleanup();
+    window.history.replaceState(null, "");
+    server.spawn = () => ok(spawned);
+    server.writes.length = 0;
+    await openNew();
+    expect([valueOf("Title"), valueOf("What to do")]).toEqual(["Суп", "сварить"]);
+    click("Start");
+    await settle();
+    expect(methods(server)).toEqual(["POST /api/boards/b1/tasks/t1/spawn"]);
+  });
+});
+
+describe("New: while a start is in flight", () => {
+  async function inFlight(): Promise<ReturnType<typeof held>> {
+    const spawning = held();
+    serve({ spawn: spawning.reply });
+    await openNew();
+    await fillAndStart("T", "x");
+    expect(start().textContent).toBe("Starting…");
+    expect(start().disabled).toBe(true);
+    return spawning;
+  }
+  const done: Reply = { status: 200, body: spawned };
+
+  it("ignores Back, and Back works again afterwards", async () => {
+    const spawning = await inFlight();
+    const depth = () => z.object({ corralDepth: z.number() }).safeParse(window.history.state).data?.corralDepth ?? 0;
+    expect(depth()).toBe(1);
+    await back();
+    await settle();
+    expect(depth()).toBe(1);
+    await spawning.release({ status: 500, body: { error: { code: "spawn_error", message: "no herdr" } } });
+    await settle();
+    expect(depth()).toBe(0);
+    expect(screen.getByText("no herdr")).toBeTruthy();
+  });
+
+  it("opens no terminal over another tab, and offers it on New", async () => {
+    const spawning = await inFlight();
+    click("Recent");
+    await spawning.release(done);
+    expect(screen.queryByTestId("terminal")).toBeNull();
+    click("New");
+    await ready();
+    expect(valueOf("Title")).toBe("");
+    click("Open terminal");
+    expect(screen.getByTestId("terminal").textContent).toBe("p9|T|true");
+  });
+
+  it("opens the terminal when the operator has come back to New", async () => {
+    const spawning = await inFlight();
+    click("Recent");
+    await settle();
+    click("New");
+    expect(start().textContent).toBe("Starting…");
+    await spawning.release(done);
+    expect(screen.getByTestId("terminal").textContent).toBe("p9|T|true");
+  });
+
+  it("opens no terminal over a screen opened from More", async () => {
+    const spawning = await inFlight();
+    click(/^More/);
+    await spawning.release(done);
+    expect(screen.queryByTestId("terminal")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Usage/ })).toBeTruthy();
+  });
+});

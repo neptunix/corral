@@ -34,12 +34,16 @@ function newRepos(spaces: readonly Space[], repos: readonly Repo[]): readonly Re
 // "" is the picker's "default" — no model field is sent, so the session inherits the last-used one.
 export const SPAWN_MODELS = ["", "sonnet", "opus", "fable"] as const;
 
+/** The start-command choice that sends the caller's `brief` instead. */
+export const SEND_TASK = "__send-task__";
+
 interface Args {
   readonly envs: readonly SpawnEnvOption[];
   readonly presets: readonly SpawnPreset[];
   readonly defaultPresetId: string | null;
   readonly onSpawn: (body: SpawnRequestBody) => Promise<SessionLink>;
   readonly onSpawned: (link: SessionLink, mode: LaunchMode) => void;
+  readonly brief?: string;
 }
 
 // "open" attaches a terminal to the new session; "background" leaves it to the card's session row.
@@ -60,6 +64,8 @@ export interface SpawnForm {
   readonly model: string;
   readonly chooseModel: (model: string) => void;
   readonly selectedPreset: SpawnPreset | null;
+  readonly offersTask: boolean;
+  readonly sendsTask: boolean;
   readonly choosePreset: (id: string | null) => void;
   readonly remoteControl: boolean;
   readonly setRemoteControl: (on: boolean) => void;
@@ -74,7 +80,7 @@ export interface SpawnForm {
  * else entirely — TaskEditModal keeps it in the modal footer, where it is always on screen and can
  * never be mistaken for Save.
  */
-export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawned }: Args): SpawnForm {
+export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawned, brief }: Args): SpawnForm {
   // Read once per mount. Only an EXPLICIT pick writes back (below), so a fallback applied because a
   // remembered env or space is momentarily gone never clobbers the memory.
   const prefs = useMemo(() => readSpawnPrefs(), []);
@@ -101,6 +107,8 @@ export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawne
   const [presetId, setPresetId] = useState<string | null>(defaultPresetId);
   const selectedPreset = presets.find((p) => p.id === presetId) ?? null;
   const envReachable = envs.find((e) => e.id === spawnEnv)?.reachable ?? true;
+  const offersTask = brief !== undefined;
+  const sendsTask = offersTask && presetId === SEND_TASK;
 
   // Fetch spawn targets for the chosen env. The targets request itself CATCHES an unreachable env
   // (server/api.ts) and still returns 200 with the configured repos, so "error" phase here means the
@@ -178,6 +186,7 @@ export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawne
         model: spawnModel === "" ? null : spawnModel,
         remoteControl: spawnRemoteControl,
         startCommand: selectedPreset?.text ?? null,
+        ...(sendsTask ? { brief } : {}),
       }));
       onSpawned(link, mode);
     } catch (err) {
@@ -202,6 +211,8 @@ export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawne
     model: spawnModel,
     chooseModel,
     selectedPreset,
+    offersTask,
+    sendsTask,
     choosePreset: setPresetId,
     remoteControl: spawnRemoteControl,
     setRemoteControl: chooseRemoteControl,

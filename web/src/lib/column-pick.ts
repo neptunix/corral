@@ -31,3 +31,22 @@ export function rememberColumn(boardId: string, columnId: string): void {
     // Denied storage only loses the memory.
   }
 }
+
+const BOARD_KEY = "corral.phone.board";
+
+export function readBoard(): string | null {
+  try {
+    const parsed = z.string().safeParse(JSON.parse(window.localStorage.getItem(BOARD_KEY) ?? "null"));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberBoard(boardId: string): void {
+  try {
+    window.localStorage.setItem(BOARD_KEY, JSON.stringify(boardId));
+  } catch {
+    // Denied storage only loses the memory.
+  }
+}

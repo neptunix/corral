@@ -21,6 +21,8 @@ export type Layer =
     readonly paneId: string; readonly sessionId: string | null; readonly name: string; readonly title: string;
   }
   | { readonly kind: "boards" }
+  // Draws nothing: its history entry gives a start in flight something to refuse Back on.
+  | { readonly kind: "starting" }
   | { readonly kind: "more" }
   | { readonly kind: "unassigned" | "health" | "usage" | "settings" };
 
@@ -30,6 +32,11 @@ export interface PhoneNav {
   readonly go: (screen: PhoneScreen) => void;
   readonly push: (layer: Layer) => void;
   readonly pop: () => void;
+  /** The top layer as of now, ahead of the next render. */
+  readonly top: () => Layer | undefined;
+  /** Keeps the history entry, so it needs no user gesture. */
+  readonly replaceTop: (layer: Layer) => void;
+  readonly drop: (kind: Layer["kind"]) => void;
   /** Guards the top layer only; returning false refuses Back. */
   readonly setGuard: (guard: (() => boolean) | null) => void;
 }
@@ -149,5 +156,11 @@ export function usePhoneNav(): PhoneNav {
     guardRef.current = allow === null ? null : { allow, depth: layersRef.current.length };
   }, []);
 
-  return { screen, layers, go, push, pop, setGuard };
+  const top = useCallback((): Layer | undefined => layersRef.current.at(-1), []);
+  const replaceTop = useCallback((layer: Layer): void => { change([...layersRef.current.slice(0, -1), layer]); }, [change]);
+  const drop = useCallback((kind: Layer["kind"]): void => {
+    if (layersRef.current.some((l) => l.kind === kind)) change(layersRef.current.filter((l) => l.kind !== kind));
+  }, [change]);
+
+  return { screen, layers, go, push, pop, top, replaceTop, drop, setGuard };
 }
