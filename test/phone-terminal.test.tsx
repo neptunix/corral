@@ -13,6 +13,7 @@ import {
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { api, ApiError } from "../web/src/lib/api";
 import { RECONNECT_BASE_MS, RESUME_PROBE_MS } from "../web/src/lib/attach";
+import { draftKey, readDraft } from "../web/src/lib/message-draft";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 
 vi.mock("@xterm/xterm", async () => ({ Terminal: (await import("./fixtures/terminal")).FakeTerminal }));
@@ -204,7 +205,67 @@ describe("Send and Insert", () => {
   });
 });
 
+describe("an outage", () => {
+  it("is announced over the terminal, taking no height from it", async () => {
+    await openTerminal();
+    vi.useFakeTimers();
+    act(() => { stream().onerror?.(); vi.advanceTimersByTime(10_000); });
+    const section = screen.getByRole("region", { name: "Terminal" });
+    let out = view().getByText(/Connection lost/).parentElement;
+    while (out !== null && out !== section && !out.classList.contains("absolute")) out = out.parentElement;
+    expect(out?.classList.contains("absolute")).toBe(true);
+    expect(out).not.toBe(section);
+  });
+});
+
+describe("a pane reused within its card", () => {
+  const old = (): EnrichedTask["sessions"][number] => {
+    const base = link("p1");
+    return { ...base, name: "old-p1", sessionId: "sid-old", live: { ...base.live!, status: "unknown", detached: true } };
+  };
+
+  it("reads the live link, not the ended one found first", async () => {
+    window.sessionStorage.setItem(draftKey("laptop", "sid-old")!, JSON.stringify("words for the old session"));
+    const tasks = [task("t1", "soup", [old(), link("p1", "working")])];
+    fakeBackend({ states: { b1: board("idle", tasks) } });
+    render(<ThemeProvider><PhoneApp /></ThemeProvider>);
+    emit(globalState({ recent: [card("b1", tasks[0]!)], waitingByBoard: {} }));
+    fireEvent.click(screen.getByRole("button", { name: "name-p1" }));
+    await settle();
+    act(() => { socket().open(); });
+    expect(state()).toBe("working");
+    expect(view().getByRole("button", { name: "More" })).toBeTruthy();
+    click("Write a message");
+    expect(field().value).toBe("");
+  });
+});
+
+describe("the buttons beside the field", () => {
+  it("do not take the focus from it", async () => {
+    await openTerminal();
+    click("Write a message");
+    type("go");
+    expect(fireEvent.mouseDown(sendButton())).toBe(false);
+    expect(fireEvent.mouseDown(view().getByRole("button", { name: "Type directly" }))).toBe(false);
+  });
+});
+
 describe("the draft", () => {
+  it("typed before the session id is known is stored once it arrives", async () => {
+    const unnamed = task("t1", "soup", [{ ...link("p1"), sessionId: null }]);
+    fakeBackend({ states: { b1: board("idle", [unnamed]) } });
+    render(<ThemeProvider><PhoneApp /></ThemeProvider>);
+    emit(globalState({ recent: [card("b1", unnamed)], waitingByBoard: {} }));
+    fireEvent.click(screen.getByRole("button", { name: "name-p1" }));
+    await settle();
+    click("Write a message");
+    type("early words");
+    expect(window.sessionStorage.length).toBe(0);
+    emit(board());
+    expect(readDraft(draftKey("laptop", "sid-p1"))).toBe("early words");
+  });
+
+
   it("survives folding and closing the terminal", async () => {
     await openTerminal();
     click("Write a message");
@@ -254,6 +315,30 @@ describe("the two modes", () => {
     expect(view().getByRole("button", { name: "Show keys" })).toBeTruthy();
     expect(view().getByRole("button", { name: "Write a message" })).toBeTruthy();
     expect(document.activeElement).not.toBe(terminal().textarea);
+  });
+});
+
+describe("paste in direct mode", () => {
+  async function openDirect(): Promise<void> {
+    window.localStorage.setItem("corral.terminal.prefs", JSON.stringify({ scrollSpeed: 3, inputMode: "direct" }));
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.startsWith("(max-width") || query === "(pointer: coarse)",
+      addEventListener: () => undefined, removeEventListener: () => undefined,
+    }));
+    await openTerminal();
+  }
+  // jsdom has no clipboard, so the prompt asks for the text.
+  const pasteAndCancel = async (): Promise<void> => {
+    fireEvent.pointerDown(view().getByRole("button", { name: "Paste" }));
+    await settle();
+    click("Cancel");
+  };
+
+  it.each([["had", true], ["did not have", false]])("leaves the focus where it was when the terminal %s it", async (_, had) => {
+    await openDirect();
+    if (had) act(() => { terminal().focus(); });
+    await pasteAndCancel();
+    expect(document.activeElement === terminal().textarea).toBe(had);
   });
 });
 
@@ -383,6 +468,17 @@ describe("the header", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Close session" }));
     await waitFor(() => { expect(screen.queryByRole("region", { name: "Terminal" })).toBeNull(); });
     expect(close).toHaveBeenCalledWith("b1", "t1", "laptop", "p1", "sid-p1");
+  });
+
+  it("keeps the terminal and says why when Close is refused", async () => {
+    vi.spyOn(api.tasks, "close").mockRejectedValue(new ApiError("env is unreachable", null));
+    await openTerminal();
+    click("More");
+    click("Close session");
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Close session" }));
+    expect(await dialog.findByText("Close failed: env is unreachable")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Terminal" })).toBeTruthy();
   });
 
   it("treats an already gone pane as closed", async () => {

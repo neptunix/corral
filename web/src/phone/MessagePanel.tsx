@@ -86,9 +86,10 @@ export function MessagePanel({
     <div ref={panelRef} data-testid="message-panel" style={{ bottom: `${String(covered + PANEL_GAP + shown)}px` }}
          // Taps on the panel itself must not close the keyboard.
          onMouseDown={(e) => { if (e.target !== fieldRef.current) e.preventDefault(); }}
-         className={`absolute left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-10 overflow-hidden rounded-[18px] border border-border bg-card/95 shadow-2xl ${
+         className={`absolute left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-10 rounded-[18px] border border-border bg-card/95 shadow-2xl ${
            covered === 0 ? "mb-[env(safe-area-inset-bottom)]" : ""}`}>
-      <button type="button" aria-label="Fold the message field" className="flex h-6 w-full cursor-grab touch-none justify-center pt-1.5"
+      <button type="button" aria-label="Fold the message field" // Reaches above the panel: 44 px to hit, 24 px of layout.
+              className="relative mx-auto -mt-5 flex h-11 w-32 cursor-grab touch-none justify-center pt-[26px]"
               onPointerDown={(e) => {
                 dragged.current = false;
                 drag.current = { y: e.clientY, from: shown };
@@ -120,7 +121,7 @@ export function MessagePanel({
           ) : "Insert"}
         </button>
       </div>
-      <div className="flex border-t border-border">
+      <div className="flex overflow-hidden rounded-b-[17px] border-t border-border">
         {BAR_KEYS.map((k) => <Key key={k.id} label={k.label} name={k.title} onPress={() => { onKey(k.seq); }} />)}
         <Key label="ctrl" name="Ctrl" pressed={ctrlArmed} onPress={() => { onCtrl(!ctrlArmed); }} />
         {arrow("up")}

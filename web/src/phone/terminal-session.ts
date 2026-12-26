@@ -4,6 +4,7 @@ import type { SessionStateFields } from "@shared/session-state";
 
 import type { PhoneData } from "./use-phone-data";
 import type { OpenSession } from "./use-phone-nav";
+import { linkOnPane } from "../lib/session-live";
 import { isLiveLink } from "../lib/session-state";
 
 interface TerminalSession {
@@ -23,7 +24,7 @@ export function terminalSession(session: OpenSession, data: PhoneData): Terminal
     return { state: data.globalFresh ? row ?? null : null, link: null, sessionId: row?.sessionId ?? session.sessionId };
   }
   const { fresh, tasks } = data.boardTasks(boardId);
-  const found = tasks.find((t) => t.id === taskId)?.sessions.find(here);
+  const found = linkOnPane(tasks.find((t) => t.id === taskId)?.sessions ?? [], env, paneId, session.sessionId);
   const link = found !== undefined && isLiveLink(found) ? found : null;
   return {
     state: fresh ? link?.live ?? null : null,
