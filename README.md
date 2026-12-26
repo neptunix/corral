@@ -102,8 +102,20 @@ therefore do the authenticating itself.** The loopback bind is the whole access 
 anything the proxy can reach, its callers can reach: spawning sessions, closing and resuming
 them, killing a pane, reading pane contents, writing theme files. Do not expect corral's
 non-loopback `Host` rejection to catch this — a default `proxy_pass` sends the loopback upstream
-as the `Host`, so the check passes. Note also that the live terminal will **not** work through a
-proxy: its WebSocket Origin allowlist is loopback-only by design.
+as the `Host`, so the check passes.
+
+The live terminal and file uploads accept only corral's own loopback `Origin`. A proxy that forwards
+the browser's `Origin` gets a 403 on both, while the board still loads. For them to work, the proxy
+must:
+
+1. Require a sign-in on every path that reaches corral.
+2. Reject any request whose `Origin` is present and is not the dashboard's public address.
+3. Only then send corral `Host: 127.0.0.1` and `Origin: http://127.0.0.1:<port>`, where `<port>` is
+   corral's own.
+4. Pass WebSocket upgrades through, and allow request bodies a little over 25 MB, the upload limit.
+
+Do not skip step 2: step 3 switches off corral's own cross-origin check, so without it a page
+on another site may be able to open the terminal using your sign-in.
 
 ## Running herdr
 
