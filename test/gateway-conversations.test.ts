@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { type ConversationIo, endConversation, listConversations } from "../server/gateway/conversations.ts";
+import { type ConversationIo, conversationIo, endConversation, listConversations } from "../server/gateway/conversations.ts";
 
 const fixture = z.record(z.string(), z.unknown()).parse(JSON.parse(
   readFileSync(path.join(import.meta.dirname, "fixtures/gateway/registry-conversation.json"), "utf8"),
@@ -21,7 +21,7 @@ function fakeIo(children: number[], files: Record<string, string>) {
       const text = files[p];
       return text === undefined ? Promise.reject(new Error("ENOENT")) : Promise.resolve(text);
     },
-    terminate: (pid) => { signalled.push(pid); },
+    interrupt: (pid) => { signalled.push(pid); },
   };
   return { io, files, state, signalled };
 }
@@ -74,6 +74,13 @@ describe("listConversations", () => {
 describe("endConversation", () => {
   const id = "00000000-0000-4000-8000-000000000001";
 
+  it("ends a process with SIGINT: SIGTERM leaves the conversation unarchived", () => {
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    conversationIo.interrupt(201);
+    expect(kill.mock.calls).toEqual([[201, "SIGINT"]]);
+    kill.mockRestore();
+  });
+
   it("signals only the named conversation", async () => {
     const { io, signalled } = fakeIo([201, 202], {
       [file(201)]: record({ sessionId: "other" }),
@@ -111,7 +118,7 @@ describe("endConversation", () => {
     const { io } = fakeIo([201], { [file(201)]: record() });
     const failing = (code: string): ConversationIo => ({
       ...io,
-      terminate: () => { throw Object.assign(new Error(code), { code }); },
+      interrupt: () => { throw Object.assign(new Error(code), { code }); },
     });
     expect(await endConversation(ref, id, failing("ESRCH"))).toBe("not_found");
     await expect(endConversation(ref, id, failing("EPERM"))).rejects.toThrow("EPERM");

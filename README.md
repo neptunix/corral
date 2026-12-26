@@ -1110,9 +1110,9 @@ account's work must not reach another.
 **Conversations.** The gateway serves up to 8 at once. Start a new one for each topic: the state
 lives in corral, so nothing is lost. A conversation does not time out. Archive it in the app when
 you are done. While the gateway runs, the panel lists each conversation with its title, whether it
-is busy, a link that opens it in claude.ai/code, and an **End** button.
+is busy, a link that opens it in claude.ai/code, and an **End and archive** button.
 
-<!-- END-BUTTON -->
+"End and archive" stops the conversation and moves it to the archive, as archiving in the app does.
 
 **When things stop**
 

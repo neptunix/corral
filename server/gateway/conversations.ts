@@ -16,7 +16,7 @@ export interface ConversationIo {
   /** `pid ppid` lines. */
   readonly processTable: () => Promise<string>;
   readonly readRecord: (file: string) => Promise<string>;
-  readonly terminate: (pid: number) => void;
+  readonly interrupt: (pid: number) => void;
 }
 
 const RecordSchema = z.object({
@@ -30,7 +30,7 @@ type ConversationRecord = z.infer<typeof RecordSchema>;
 
 const BRIDGE_ID_RE = /^[A-Za-z0-9_-]+$/;
 
-const defaultIo: ConversationIo = {
+export const conversationIo: ConversationIo = {
   processTable: () => new Promise((resolve, reject) => {
     execFile("ps", ["-axo", "pid=,ppid="], { timeout: 5000, encoding: "utf8" as const }, (err, stdout) => {
       if (err) reject(new Error(err.message));
@@ -38,7 +38,8 @@ const defaultIo: ConversationIo = {
     });
   }),
   readRecord: (file) => readFile(file, "utf8"),
-  terminate: (pid) => { process.kill(pid, "SIGTERM"); },
+  // SIGINT ends it normally, so the server archives it; after SIGTERM it is "failed" and stays.
+  interrupt: (pid) => { process.kill(pid, "SIGINT"); },
 };
 
 function childrenOf(table: string, parent: number): number[] {
@@ -72,7 +73,7 @@ function toConversation(pid: number, r: ConversationRecord): LiveConversation {
   };
 }
 
-export async function listConversations(ref: ServerRef, io: ConversationIo = defaultIo): Promise<LiveConversation[]> {
+export async function listConversations(ref: ServerRef, io: ConversationIo = conversationIo): Promise<LiveConversation[]> {
   const pids = childrenOf(await io.processTable(), ref.serverPid);
   const found = await Promise.all(pids.map(async (pid) => {
     const record = await recordOf(ref, pid, io);
@@ -82,13 +83,13 @@ export async function listConversations(ref: ServerRef, io: ConversationIo = def
 }
 
 export async function endConversation(
-  ref: ServerRef, sessionId: string, io: ConversationIo = defaultIo,
+  ref: ServerRef, sessionId: string, io: ConversationIo = conversationIo,
 ): Promise<"ended" | "not_found"> {
   // A fresh listing right before the signal: pids get reused.
   const target = (await listConversations(ref, io)).find((c) => c.sessionId === sessionId);
   if (target === undefined) return "not_found";
   try {
-    io.terminate(target.pid);
+    io.interrupt(target.pid);
   } catch (err) {
     if (err instanceof Error && "code" in err && err.code === "ESRCH") return "not_found";
     throw err;
