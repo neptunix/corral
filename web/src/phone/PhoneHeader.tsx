@@ -44,7 +44,7 @@ export function PhoneHeader({ title, onBack, onTitle, more }: Props): JSX.Elemen
           <button type="button" onClick={more.onOpen} className={BUTTON} aria-label={moreLabel(more)}>
             <span className="relative">
               <Icon><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} /></Icon>
-              <span aria-hidden className="absolute -right-1 top-0.5 flex gap-0.5">
+              <span aria-hidden className="absolute -right-2 -top-0.5 flex gap-0.5">
                 {more.waiting && <span className="h-2 w-2 rounded-full bg-destructive" />}
                 {more.problems && <span className="h-2 w-2 rounded-full bg-warning" />}
               </span>

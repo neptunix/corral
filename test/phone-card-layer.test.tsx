@@ -92,14 +92,29 @@ function deferredMove(): () => Promise<void> {
   return async () => { await act(async () => { finish(); await Promise.resolve(); }); };
 }
 
+describe("a board move with unsaved edits", () => {
+  it("waits for them to be saved", async () => {
+    await openCard();
+    fireEvent.change(screen.getByDisplayValue("Kitchen"), { target: { value: "b2" } });
+    const locked = (): boolean => screen.getByRole("button", { name: "Move" }).hasAttribute("disabled");
+    expect(locked()).toBe(false);
+    retitle();
+    expect(locked()).toBe(true);
+    expect(screen.getByText("Save changes first")).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue("stew"), { target: { value: "soup" } });
+    expect(locked()).toBe(false);
+    expect(screen.queryByText("Save changes first")).toBeNull();
+  });
+});
+
 describe("a board move in flight", () => {
   it("cannot be dismissed by Cancel or Escape, and closes the card once", async () => {
     const finish = deferredMove();
     vi.spyOn(api.envs, "spawnTargets").mockResolvedValue({ spaces: [{ workspaceId: "w1", label: "app" }], repos: [] });
     await openCard();
-    retitle();
     fireEvent.change(screen.getByDisplayValue("Kitchen"), { target: { value: "b2" } });
     click("Move");
+    retitle();
     expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(true);
     const locked = (name: string): boolean => screen.getByRole("button", { name }).hasAttribute("disabled");
     expect(locked("Delete task")).toBe(true);

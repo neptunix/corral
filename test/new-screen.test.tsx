@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { BoardFrame, EnrichedSessionLink, SpawnPreset } from "@shared/board-schema";
+import type { BoardFrame, SpawnPreset } from "@shared/board-schema";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,14 +21,10 @@ interface Server {
   create: () => Promise<Reply>;
   spawn: () => Promise<Reply>;
   patch: () => Promise<Reply>;
-  /** Answers a board read with what the card held when it was asked. */
-  state: (body: unknown) => Promise<Reply>;
-  sessions: EnrichedSessionLink[];
   card: { title: string; description: string };
   envs: Record<string, { reachable: boolean; label?: string }>;
   repos: { name: string }[];
   readonly writes: { readonly method: string; readonly url: string; readonly body: unknown }[];
-  readonly reads: string[];
 }
 
 const ok = (body: unknown): Promise<Reply> => Promise.resolve({ status: 200, body });
@@ -45,19 +41,16 @@ function serve(over: Partial<Server> = {}): Server {
     create: () => ok(task("t1", "created")),
     spawn: () => ok(spawned),
     patch: () => ok(task("t1", "updated")),
-    state: ok,
-    sessions: [],
     card: { title: "created", description: "" },
     envs: { laptop: { reachable: true, label: "Laptop" } },
     repos: [{ name: "recipes-app" }],
-    writes: [], reads: [], ...over,
+    writes: [], ...over,
   };
   fakeBackend();
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     if (url === "/api/theme") return new Response("{}");
-    if (method === "GET") server.reads.push(url);
-    else {
+    if (method !== "GET") {
       const body = z.string().transform((s): unknown => JSON.parse(s)).parse(init?.body);
       server.writes.push({ method, url, body });
       // The card holds what was last written to it.
@@ -72,7 +65,7 @@ function serve(over: Partial<Server> = {}): Server {
           : url === "/api/boards" ? { status: 200, body: server.boards }
             : url === "/api/state?view=recent" ? { status: 200, body: globalState({ envs: server.envs, recent: [], waitingByBoard: {} }) }
               : url.endsWith("/spawn-targets") ? { status: 200, body: { spaces: [], repos: server.repos } }
-                : await server.state(boardState(url.slice(-2), "Board", [{ ...task("t1", server.card.title, server.sessions), description: server.card.description }]));
+                : { status: 200, body: boardState(url.slice(-2), "Board", [{ ...task("t1", server.card.title), description: server.card.description }]) };
     if (reply === "lost") throw new TypeError("Failed to fetch");
     return new Response(JSON.stringify(reply.body), { status: reply.status });
   });
@@ -109,8 +102,12 @@ async function fillAndStart(title = "Fix sync", what = "Items disappear."): Prom
   type("Title", title);
   type("What to do", what);
   click("Start");
-  await settle();
 }
+
+const terminal = async () => (await screen.findByTestId("terminal")).textContent;
+const alerted = (text: string) => waitFor(() => { expect(screen.getByRole("alert").textContent).toBe(text); });
+const wrote = (server: Server, expected: readonly string[]) => waitFor(() => { expect(methods(server)).toEqual(expected); });
+const TOO_LARGE = "brief exceeds 32768 bytes";
 
 const methods = (server: Server) => server.writes.map((w) => `${w.method} ${w.url}`);
 const spawnBody = (server: Server) => server.writes.filter((w) => w.url.endsWith("/spawn")).at(-1)?.body;
@@ -131,12 +128,12 @@ describe("New: what is sent", () => {
     click(/^Options/);
     expect(choice("Start command").selectedOptions[0]?.textContent).toBe("Send the task");
     await fillAndStart(" Починить синхронизацию ", "Записи пропадают.");
+    expect(await terminal()).toBe("p9|Починить синхронизацию|true");
     expect(server.writes[0]).toEqual({
       method: "POST", url: "/api/boards/b1/tasks",
       body: { title: "Починить синхронизацию", description: "Записи пропадают." },
     });
     expect(spawnBody(server)).toEqual({ ...AT, brief: "Починить синхронизацию\n\nЗаписи пропадают." });
-    expect(screen.getByTestId("terminal").textContent).toBe("p9|Починить синхронизацию|true");
     expect(window.sessionStorage.getItem("corral.phone.new")).toBeNull();
     await back();
     expect(valueOf("Title")).toBe("");
@@ -148,12 +145,14 @@ describe("New: what is sent", () => {
     fireEvent.change(screen.getByLabelText("Board"), { target: { value: "b2" } });
     await ready();
     await fillAndStart();
+    await terminal();
     expect(spawnBody(server)).toEqual({ ...AT, startCommand: "/plan" });
     await back();
     click(/^Options/);
     await ready();
     fireEvent.change(choice("Start command"), { target: { value: "" } });
     await fillAndStart();
+    await terminal();
     expect(spawnBody(server)).toEqual(AT);
   });
 
@@ -177,6 +176,7 @@ describe("New: what is sent", () => {
     fireEvent.change(choice("Model"), { target: { value: "opus" } });
     fireEvent.click(screen.getByRole("checkbox"));
     await fillAndStart("T", "");
+    await terminal();
     expect(spawnBody(server)).toEqual({ ...AT, model: "opus", remoteControl: true, brief: "T" });
   });
 
@@ -201,11 +201,10 @@ describe("New: which board", () => {
     serve();
     app();
     click("Board");
-    await settle();
+    await waitFor(() => { expect(screen.getByRole("heading", { level: 1 }).querySelector("button")).not.toBeNull(); });
     fireEvent.click(screen.getByRole("heading", { level: 1 }).querySelector("button")!);
     click("Garden");
-    await settle();
-    expect(window.localStorage.getItem("corral.phone.board")).toBe("b2");
+    await waitFor(() => { expect(window.localStorage.getItem("corral.phone.board")).toBe("b2"); });
   });
 });
 
@@ -261,7 +260,7 @@ describe("New: a failed start", () => {
     const server = failed();
     await openNew();
     await fillAndStart("T", "long");
-    expect(screen.getByText("brief exceeds 32768 bytes")).toBeTruthy();
+    await alerted(TOO_LARGE);
     expect(valueOf("What to do")).toBe("long");
     expect(screen.getByLabelText<HTMLSelectElement>("Board").disabled).toBe(true);
     expect(button("Open card")).toBeTruthy();
@@ -270,22 +269,22 @@ describe("New: a failed start", () => {
     server.writes.length = 0;
     type("What to do", "short");
     click("Start");
-    await settle();
+    await terminal();
     expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1", "POST /api/boards/b1/tasks/t1/spawn"]);
     expect(server.writes[0]?.body).toEqual({ title: "T", description: "short" });
     expect(spawnBody(server)).toEqual({ ...AT, brief: "T\n\nshort" });
-    expect(screen.getByTestId("terminal")).toBeTruthy();
   });
 
   it("sends what New shows, over text edited on the card", async () => {
     const server = failed();
     await openNew();
     await fillAndStart("T", "long");
+    await alerted(TOO_LARGE);
     server.card = { title: "T", description: "from the card" };
     server.spawn = () => ok(spawned);
     server.writes.length = 0;
     click("Start");
-    await settle();
+    await terminal();
     expect(server.writes[0]?.body).toEqual({ title: "T", description: "long" });
     expect(spawnBody(server)).toEqual({ ...AT, brief: "T\n\nlong" });
   });
@@ -294,38 +293,55 @@ describe("New: a failed start", () => {
     const server = failed();
     await openNew();
     await fillAndStart();
+    await alerted(TOO_LARGE);
     click("Recent");
     click("New");
     await ready();
     server.spawn = () => ok(spawned);
     server.writes.length = 0;
     await retry();
-    expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1", "POST /api/boards/b1/tasks/t1/spawn"]);
+    await wrote(server, ["PATCH /api/boards/b1/tasks/t1", "POST /api/boards/b1/tasks/t1/spawn"]);
   });
 
-  it("opens the card", async () => {
-    failed();
+  it("lets go of the card once it is opened", async () => {
+    const server = failed();
     await openNew();
     await fillAndStart();
+    await alerted(TOO_LARGE);
     click("Open card");
-    await waitFor(() => { expect(screen.getByRole("heading", { level: 1, name: "Fix sync" })).toBeTruthy(); });
+    await screen.findByRole("heading", { level: 1, name: "Fix sync" });
+    await back();
+    await waitFor(() => { expect(screen.queryByRole("heading", { level: 1, name: "Fix sync" })).toBeNull(); });
+    expect([valueOf("Title"), valueOf("What to do")]).toEqual(["", ""]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open card" })).toBeNull();
+    expect(screen.getByLabelText<HTMLSelectElement>("Board").disabled).toBe(false);
+    server.spawn = () => ok(spawned);
+    server.writes.length = 0;
+    await ready();
+    await fillAndStart("Other", "");
+    await terminal();
+    expect(methods(server)).toEqual(["POST /api/boards/b1/tasks", "POST /api/boards/b1/tasks/t1/spawn"]);
   });
 
   it("makes a new card once the failed one is deleted", async () => {
     const server = failed();
     await openNew();
     await fillAndStart();
+    await alerted(TOO_LARGE);
     server.patch = () => refusal(404, "not_found", "not_found");
     await retry();
+    await alerted("not_found");
     server.writes.length = 0;
     await retry();
-    expect(methods(server)[0]).toBe("POST /api/boards/b1/tasks");
+    await waitFor(() => { expect(methods(server)[0]).toBe("POST /api/boards/b1/tasks"); });
   });
 
   it("starts on another board once the card's board is deleted", async () => {
     const server = failed();
     await openNew();
     await fillAndStart();
+    await alerted(TOO_LARGE);
     server.boards = [boardFrame("b2", "Garden")];
     click("Recent");
     click("New");
@@ -333,14 +349,14 @@ describe("New: a failed start", () => {
     await ready();
     server.writes.length = 0;
     await retry();
-    expect(methods(server)[0]).toBe("POST /api/boards/b2/tasks");
+    await waitFor(() => { expect(methods(server)[0]).toBe("POST /api/boards/b2/tasks"); });
   });
 
   it("shows a lost reply and keeps the fields", async () => {
     serve({ create: lost });
     await openNew();
     await fillAndStart();
-    expect(alert()).toBe("Failed to fetch");
+    await alerted("Failed to fetch");
     expect(valueOf("Title")).toBe("Fix sync");
     expect(start().disabled).toBe(false);
   });
@@ -349,12 +365,13 @@ describe("New: a failed start", () => {
     const server = failed();
     await openNew();
     await fillAndStart("Суп", "сварить");
+    await alerted(TOO_LARGE);
     await reload();
     expect([valueOf("Title"), valueOf("What to do")]).toEqual(["Суп", "сварить"]);
     expect(screen.queryByRole("button", { name: "Open card" })).toBeNull();
     server.writes.length = 0;
     await retry();
-    expect(methods(server)[0]).toBe("POST /api/boards/b1/tasks");
+    await waitFor(() => { expect(methods(server)[0]).toBe("POST /api/boards/b1/tasks"); });
   });
 });
 
@@ -364,7 +381,7 @@ describe("New: while a start is in flight", () => {
     serve({ spawn: spawning.reply });
     await openNew();
     await fillAndStart("T", "x");
-    expect(start().textContent).toBe("Starting…");
+    await waitFor(() => { expect(start().textContent).toBe("Starting…"); });
     expect(start().disabled).toBe(true);
     return spawning;
   }
@@ -377,9 +394,8 @@ describe("New: while a start is in flight", () => {
     await back();
     await waitFor(() => { expect(depth()).toBe(1); });
     await spawning.release({ status: 500, body: { error: { code: "spawn_error", message: "no herdr" } } });
-    await settle();
-    expect(depth()).toBe(0);
-    expect(screen.getByText("no herdr")).toBeTruthy();
+    await alerted("no herdr");
+    await waitFor(() => { expect(depth()).toBe(0); });
   });
 
   it("opens no terminal over another tab, and offers it on New", async () => {
@@ -391,17 +407,17 @@ describe("New: while a start is in flight", () => {
     await ready();
     expect(valueOf("Title")).toBe("");
     click("Open terminal");
-    expect(screen.getByTestId("terminal").textContent).toBe("p9|T|true");
+    expect(await terminal()).toBe("p9|T|true");
   });
 
   it("opens the terminal when the operator has come back to New", async () => {
     const spawning = await inFlight();
     click("Recent");
-    await settle();
+    await waitFor(() => { expect(window.history.state).toBeNull(); });
     click("New");
     expect(start().textContent).toBe("Starting…");
     await spawning.release(done);
-    expect(screen.getByTestId("terminal").textContent).toBe("p9|T|true");
+    expect(await terminal()).toBe("p9|T|true");
   });
 
   it("opens no terminal over a screen opened from More", async () => {
@@ -415,12 +431,10 @@ describe("New: while a start is in flight", () => {
 
 const pick = (name: string, value: string) => { fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } }); };
 const picked = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name }).selectedOptions[0]?.textContent;
-const alert = () => screen.getByRole("alert").textContent;
 const retry = async (): Promise<void> => {
   // The places are read again each time the screen mounts.
   await waitFor(() => { expect(start().disabled).toBe(false); });
   click("Start");
-  await settle();
 };
 const reload = async (): Promise<void> => { cleanup(); window.history.replaceState(null, ""); await openNew(); };
 
@@ -431,7 +445,9 @@ describe("New: the board stays", () => {
     pick("Board", "b2");
     await ready();
     await fillAndStart();
+    await terminal();
     await back();
+    await waitFor(() => { expect(screen.queryByTestId("terminal")).toBeNull(); });
     expect(valueOf("Board")).toBe("b2");
   });
 });
@@ -467,6 +483,7 @@ describe("New: the chosen start command", () => {
     await reload();
     await waitFor(() => { expect(screen.getByText(/no longer on this board.*Send the task/)).toBeTruthy(); });
     await fillAndStart("T", "x");
+    await terminal();
     expect(spawnBody(server)).toEqual({ ...AT, brief: "T\n\nx" });
   });
 

@@ -126,7 +126,11 @@ export function usePhoneData(boardId: string | null): PhoneData {
   const seedBoard = useCallback((id: string): void => {
     const at = ++seq.current;
     api.state(id)
-      .then((s) => { const parsed = BoardStateSchema.parse(s); setCache((c) => absorb(c, parsed, at)); })
+      .then((s) => {
+        const parsed = BoardStateSchema.parse(s);
+        // A reply for the board shown before would replace this one's data.
+        if (boardRef.current === id) setCache((c) => absorb(c, parsed, at));
+      })
       .catch(warnSeed);
   }, []);
 

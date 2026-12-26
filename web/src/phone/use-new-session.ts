@@ -33,6 +33,8 @@ export interface NewSession {
   readonly run: (boardId: string, body: SpawnRequestBody) => Promise<SessionLink>;
   readonly opened: (link: SessionLink) => void;
   readonly openStarted: () => void;
+  /** Hands the failed start's card over: New empties and the card opens. */
+  readonly openCard: (card: Card) => void;
   /** Makes Back do nothing while a start is in flight. */
   readonly hold: () => void;
 }
@@ -132,6 +134,11 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   return {
     draft, card, busy, error, started, run, opened, hold,
     edit: save,
+    // It may be run from there, so a later start must not reuse it.
+    openCard: (opened) => {
+      clear();
+      push({ kind: "card", ...opened });
+    },
     openStarted: () => {
       if (started === null) return;
       push({ kind: "session", session: started });

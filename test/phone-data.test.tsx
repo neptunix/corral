@@ -72,6 +72,24 @@ describe("usePhoneData", () => {
     expect(result.current.boardState?.tasks[0]?.title).toBe("kept");
   });
 
+  it("drops a late seed for a board no longer shown", async () => {
+    fakeBackend();
+    const release = new Map<string, () => void>();
+    vi.stubGlobal("fetch", (url: string) => !url.includes("board=")
+      ? Promise.resolve(new Response("{}", { status: 500 }))
+      : new Promise<Response>((resolve) => {
+        const id = url.slice(-2);
+        release.set(id, () => { resolve(new Response(JSON.stringify(boardState(id, id, [])))); });
+      }));
+    const { result, rerender } = data("b1");
+    rerender({ id: "b2" });
+    release.get("b2")?.();
+    await waitFor(() => { expect(result.current.boardState?.board.id).toBe("b2"); });
+    release.get("b1")?.();
+    await flush();
+    expect(result.current.boardState?.board.id).toBe("b2");
+  });
+
   it("prefers a newer Recent copy over an earlier visit's board data", () => {
     fakeBackend();
     const { result, rerender } = data("b1");

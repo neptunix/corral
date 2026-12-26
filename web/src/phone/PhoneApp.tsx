@@ -95,8 +95,7 @@ export function PhoneApp(): JSX.Element {
               className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
           {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} onNew={() => { select("new"); }} />
             : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} onView={onBoardView} />
-              : <NewScreen data={data} session={session} viewed={boardId}
-                           onPush={nav.push} />}
+              : <NewScreen data={data} session={session} viewed={boardId} />}
         </main>
         <BottomBar screen={nav.screen} waiting={waiting} onSelect={select} />
         <PhoneLayers nav={nav} data={data} waiting={unassignedWaiting} problems={problems}

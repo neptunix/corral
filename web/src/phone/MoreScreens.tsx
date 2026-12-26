@@ -85,8 +85,8 @@ export function MoreScreens({ kind, data, diagnostics, onDiagnostics, onPush, on
     }
     case "settings":
       return (
-        <div className="flex-1 overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11">
-          <div className="flex flex-col items-center gap-2 pt-4">
+        <div className="flex-1 overflow-y-auto [&_button]:flex [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:items-center [&_button]:justify-center">
+          <div className="flex flex-col items-start gap-2 px-6 pt-4">
             <span className="text-[11px] uppercase tracking-wider text-muted-foreground">Theme</span>
             <ThemeSwitch />
           </div>

@@ -111,6 +111,8 @@ export function TaskEditModal({
     || status !== saved.status
     || priority !== saved.priority;
   const busy = saving || deleting || moving || spawn.spawning;
+  // A move drops the form; a phone says so instead.
+  const moveBlocked = fullScreen && unsaved;
 
   // An untouched phone form follows the card; it may have opened from an older copy.
   const [seen, setSeen] = useState(task);
@@ -274,10 +276,13 @@ export function TaskEditModal({
                       {boards.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
                     </select>
                     {targetBoardId !== board.id && (
-                      <button onClick={() => { void handleMove(); }} disabled={moving}
+                      <button onClick={() => { void handleMove(); }} disabled={moving || moveBlocked}
                         className="shrink-0 px-3 py-2 text-sm rounded border border-primary/60 text-primary hover:bg-primary/10 disabled:opacity-50">
                         {moving ? "Moving…" : "Move"}
                       </button>
+                    )}
+                    {targetBoardId !== board.id && moveBlocked && (
+                      <span className="shrink-0 self-center text-xs text-muted-foreground">Save changes first</span>
                     )}
                   </div>
                 </div>

@@ -3,7 +3,6 @@ import { useEffect, useState, type JSX, type ReactNode } from "react";
 
 import { taskBrief, type NewSession } from "./use-new-session";
 import type { PhoneData } from "./use-phone-data";
-import type { Layer } from "./use-phone-nav";
 import { EnvSelect, ModelSelect, RemoteControlToggle, StartCommandSelect, TargetSelect } from "../components/SpawnFields";
 import { BOARD_KEYS, readBoard, rememberBoard } from "../lib/column-pick";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
@@ -19,10 +18,9 @@ interface Props {
   readonly session: NewSession;
   /** The board last viewed. */
   readonly viewed: string | null;
-  readonly onPush: (layer: Layer) => void;
 }
 
-export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element {
+export function NewScreen({ data, session, viewed }: Props): JSX.Element {
   const { draft, busy, edit } = session;
   const [remembered] = useState(() => readBoard(BOARD_KEYS.newCard));
   const [options, setOptions] = useState(false);
@@ -64,7 +62,7 @@ export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element
       {board !== undefined ? (
         // The form reads the board's default and the environments once, when it mounts.
         <SpawnSection key={`${board.id}:${String(envs.length > 0)}`} board={board} envs={envs} session={session}
-                      options={options} onToggle={() => { setOptions((o) => !o); }} onPush={onPush} />
+                      options={options} onToggle={() => { setOptions((o) => !o); }} />
       ) : (
         <Footer>
           {data.boardsError !== null ? (
@@ -112,10 +110,9 @@ interface SectionProps {
   readonly session: NewSession;
   readonly options: boolean;
   readonly onToggle: () => void;
-  readonly onPush: (layer: Layer) => void;
 }
 
-function SpawnSection({ board, envs, session, options, onToggle, onPush }: SectionProps): JSX.Element {
+function SpawnSection({ board, envs, session, options, onToggle }: SectionProps): JSX.Element {
   const { draft, busy } = session;
   const title = draft.title.trim();
   const preset = board.spawnPresets.find((p) => p.id === board.defaultSpawnPresetId);
@@ -173,7 +170,7 @@ function SpawnSection({ board, envs, session, options, onToggle, onPush }: Secti
         <Notices session={session} />
         {taskId !== null && (
           <button type="button" disabled={busy} className={SECONDARY}
-                  onClick={() => { onPush({ kind: "card", boardId: board.id, taskId }); }}>Open card</button>
+                  onClick={() => { session.openCard({ boardId: board.id, taskId }); }}>Open card</button>
         )}
         <button type="button" disabled={busy || title === "" || !form.canSpawn} className={START}
                 onClick={() => { void form.submit("open"); }}>

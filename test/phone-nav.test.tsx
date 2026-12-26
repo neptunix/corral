@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { back } from "./fixtures/phone";
+import { back, nextPop } from "./fixtures/phone";
 import { usePhoneNav } from "../web/src/phone/use-phone-nav";
 
 beforeEach(() => { window.history.replaceState(null, ""); });
@@ -63,10 +63,11 @@ describe("usePhoneNav", () => {
   it("applies a push made in the same tick as a pop after the pop lands", async () => {
     const { result } = nav();
     act(() => { result.current.push(card); });
+    const popped = nextPop();
     act(() => { result.current.pop(); result.current.push({ kind: "more" }); });
-    await settle();
+    await act(() => popped);
+    await waitFor(() => { expect(window.history.state).toEqual({ corralDepth: 1 }); });
     expect(kinds(result)).toEqual(["more"]);
-    expect(window.history.state).toEqual({ corralDepth: 1 });
     act(() => { window.history.back(); });
     await waitFor(() => { expect(kinds(result)).toEqual([]); });
   });
@@ -180,10 +181,11 @@ describe("usePhoneNav", () => {
   it("keeps a push made right after a screen change", async () => {
     const { result } = nav();
     act(() => { result.current.push(card); });
+    const popped = nextPop();
     act(() => { result.current.go("board"); result.current.push({ kind: "more" }); });
-    await settle();
+    await act(() => popped);
+    await waitFor(() => { expect(window.history.state).toEqual({ corralDepth: 1 }); });
     expect(kinds(result)).toEqual(["more"]);
-    expect(window.history.state).toEqual({ corralDepth: 1 });
   });
 
   it("rewinds entries left by an earlier page load exactly once", async () => {

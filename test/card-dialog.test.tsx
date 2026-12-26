@@ -67,7 +67,7 @@ function makeTask(overrides: Partial<EnrichedTask> = {}): EnrichedTask {
   };
 }
 
-function renderDialog(task: EnrichedTask, extra: { readonly fullScreen?: boolean } = {}) {
+function renderDialog(task: EnrichedTask, extra: { readonly fullScreen?: boolean; readonly boards?: readonly BoardFrame[] } = {}) {
   const spies = { onClose: vi.fn(), onChanged: vi.fn(), onDirtyChange: vi.fn(), onBusyChange: vi.fn() };
   const view = render(<CardDialog task={task} board={BOARD} tasks={[task]} boards={[BOARD]}
     envs={{ "work-local": { reachable: true } }} onOpenSession={vi.fn()}
@@ -220,6 +220,16 @@ describe("CardDialog — a full-screen save sends only what changed", () => {
     await launch();
     await waitFor(() => { expect(spawn).toHaveBeenCalledTimes(2); });
     expect(update.mock.calls).toEqual([["b1", "t1", { title: "New title" }]]);
+  });
+});
+
+describe("CardDialog — a desktop board move", () => {
+  it("stays available with unsaved edits", () => {
+    renderDialog(makeTask(), { boards: [BOARD, { ...BOARD, id: "b2", label: "Board two" }] });
+    retitle();
+    fireEvent.change(screen.getByDisplayValue("Board one"), { target: { value: "b2" } });
+    expect(screen.getByRole("button", { name: "Move" })).toHaveProperty("disabled", false);
+    expect(screen.queryByText("Save changes first")).toBeNull();
   });
 });
 
