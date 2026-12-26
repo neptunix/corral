@@ -1,12 +1,16 @@
 import type { EnrichedTask, BoardFrame, Priority, SessionLink, SpawnPreset } from "@shared/board-schema";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { SpawnFields } from "./SpawnFields";
 import { TaskLogTab } from "./TaskLogTab";
 import type { SpawnRequestBody } from "../lib/api";
+import { TOUCH_TARGETS } from "../lib/touch-targets";
+import type { TaskPatch } from "../lib/use-card-actions";
 import type { LaunchMode, SpawnEnvOption } from "../lib/use-spawn-form";
-import { useSpawnForm } from "../lib/use-spawn-form";
+import { EMPTY_DESCRIPTION_WARNING, useSpawnForm } from "../lib/use-spawn-form";
+import { useVisualViewport } from "../lib/use-visual-viewport";
+import { overlayStyle } from "../lib/visual-viewport";
 
 interface Props {
   readonly task: EnrichedTask;
@@ -14,7 +18,8 @@ interface Props {
   readonly envs: readonly SpawnEnvOption[];
   // Rejects on a server refusal so handleSave can keep the modal open and show the message, instead
   // of closing on a failure it never saw (mirrors BoardSettingsModal's onSave contract).
-  readonly onSave: (patch: Partial<Pick<EnrichedTask, "title" | "description" | "status" | "priority">>) => Promise<void>;
+  // Full screen sends only the fields that differ from `before`, the card as last written.
+  readonly onSave: (patch: TaskPatch, before?: EnrichedTask) => Promise<void>;
   // Same reject-on-refusal contract as onSave.
   readonly onDelete: () => Promise<void>;
   readonly onSpawn: (body: SpawnRequestBody) => Promise<SessionLink>;
@@ -26,6 +31,17 @@ interface Props {
   // unsaved preset ahead of the board's own — never written to board.spawnPresets.
   readonly initialTab?: Tab | undefined;
   readonly extraPreset?: SpawnPreset | null | undefined;
+  readonly fullScreen?: boolean;
+  // Asked right after `onSave`: true when the status was not written.
+  readonly isStatusHeld?: () => boolean;
+  // A held status that has since been written.
+  readonly movedTo?: string | null;
+  // Full screen only; it takes over the top safe area.
+  readonly header?: ReactNode;
+  // True while closing would lose an edit.
+  readonly onDirtyChange?: (dirty: boolean) => void;
+  // True while a write or a start is in flight.
+  readonly onBusyChange?: (busy: boolean) => void;
 }
 
 // The description grows with its content instead of standing at a fixed 11 rows — an empty
@@ -35,16 +51,19 @@ const DESC_CHROME = 18; // py-2 + 1px borders
 const DESC_MIN_ROWS = 3;
 const DESC_MAX_ROWS = 12;
 
+const FULL_SCREEN = "fixed inset-x-0 top-0 h-[100dvh] flex z-50 bg-card pb-[env(safe-area-inset-bottom)] "
+  + `pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${TOUCH_TARGETS}`;
+
 export type Tab = "task" | "log" | "run";
 
 export function TaskEditModal({
   task, board, envs, onSave, onDelete, onSpawn, onOpenSession, boards, onMove, onClose,
-  initialTab, extraPreset,
+  initialTab, extraPreset, fullScreen = false, isStatusHeld, movedTo = null, header, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
   const [tab, setTab] = useState<Tab>(initialTab ?? "task");
   // Edits are measured against the card as opened, not the live prop: a session rewriting the card
   // underneath must not make an untouched form look dirty and get the stale copy saved on launch.
-  const [opened] = useState(task);
+  const [opened, setOpened] = useState(task);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
   const [priority, setPriority] = useState<Priority>(task.priority);
@@ -56,7 +75,10 @@ export function TaskEditModal({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [taskError, setTaskError] = useState<string | null>(null);
+  // What the server last accepted from this dialog; `opened` still drives the Save button.
+  const [saved, setSaved] = useState(task);
   const descRef = useRef<HTMLTextAreaElement>(null);
+  const viewport = useVisualViewport(fullScreen);
 
   // Spawn state lives HERE, not inside the fields, for two reasons: the submit button renders in this
   // modal's footer (so Save and the spawn action can never sit side by side and be misclicked), and the
@@ -70,8 +92,9 @@ export function TaskEditModal({
     defaultPresetId: extraPreset?.id ?? board.defaultSpawnPresetId,
     onSpawn,
     onSpawned: (link, mode) => {
-      onClose();
+      // Before closing, so a phone can swap this card for the terminal in place.
       if (mode === "open") onOpenSession(link.env, link.paneId, true, title.trim());
+      finish();
     },
   });
 
@@ -83,16 +106,61 @@ export function TaskEditModal({
     || status !== opened.status
     || priority !== opened.priority;
   const launching = saving || spawn.spawning;
+  const unsaved = title.trim() !== saved.title.trim()
+    || description !== saved.description
+    || status !== saved.status
+    || priority !== saved.priority;
+  const busy = saving || deleting || moving || spawn.spawning;
+  // A move drops the form; a phone says so instead.
+  const moveBlocked = fullScreen && unsaved;
+
+  // An untouched phone form follows the card; it may have opened from an older copy.
+  const [seen, setSeen] = useState(task);
+  if (fullScreen && (task.title !== seen.title || task.description !== seen.description
+    || task.status !== seen.status || task.priority !== seen.priority)) {
+    setSeen(task);
+    if (!unsaved && !busy) {
+      setOpened(task);
+      setSaved(task);
+      setTitle(task.title);
+      setDescription(task.description);
+      setStatus(task.status);
+      setPriority(task.priority);
+    }
+  }
+
+  useEffect(() => {
+    if (movedTo !== null) setSaved((s) => ({ ...s, status: movedTo }));
+  }, [movedTo]);
+
+  useEffect(() => {
+    if (!unsaved) return;
+    onDirtyChange?.(true);
+    return () => { onDirtyChange?.(false); };
+  }, [unsaved, onDirtyChange]);
+
+  useEffect(() => {
+    if (!busy) return;
+    onBusyChange?.(true);
+    return () => { onBusyChange?.(false); };
+  }, [busy, onBusyChange]);
+
+  // Lowers both flags first: a caller guarding dismissal must not block this one.
+  function finish(): void {
+    onDirtyChange?.(false);
+    onBusyChange?.(false);
+    onClose();
+  }
 
   useEffect(() => {
     // A save, delete or spawn in flight must not let a dismissal race its refusal — the same reason the
     // overlay click and Cancel button below are guarded.
     function onKey(e: KeyboardEvent): void {
-      if (e.key === "Escape" && !saving && !deleting && !spawn.spawning) onClose();
+      if (e.key === "Escape" && !saving && !deleting && !moving && !spawn.spawning) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); };
-  }, [onClose, saving, deleting, spawn.spawning]);
+  }, [onClose, saving, deleting, moving, spawn.spawning]);
 
   // Runs on tab change too: a textarea inside a just-mounted pane has to be measured after it is laid out.
   useLayoutEffect(() => {
@@ -110,7 +178,15 @@ export function TaskEditModal({
     setTaskError(null);
     setSaving(true);
     try {
-      await onSave({ title: title.trim(), description, status, priority });
+      const patch: TaskPatch = !fullScreen ? { title: title.trim(), description, status, priority } : {
+        ...(title.trim() === saved.title.trim() ? {} : { title: title.trim() }),
+        ...(description === saved.description ? {} : { description }),
+        ...(status === saved.status ? {} : { status }),
+        ...(priority === saved.priority ? {} : { priority }),
+      };
+      if (Object.keys(patch).length === 0) return true;
+      await (fullScreen ? onSave(patch, saved) : onSave(patch));
+      setSaved({ ...saved, ...patch, ...(isStatusHeld?.() === true ? { status: saved.status } : {}) });
       return true;
     } catch (err) {
       setTaskError(err instanceof Error ? err.message : String(err));
@@ -121,7 +197,7 @@ export function TaskEditModal({
   }
 
   async function handleSave(): Promise<void> {
-    if (await saveCard()) onClose();
+    if (await saveCard()) finish();
   }
 
   // The new session reads the card from the server, so an unsaved description would never reach it.
@@ -135,7 +211,7 @@ export function TaskEditModal({
     setDeleting(true);
     try {
       await onDelete();
-      onClose();
+      finish();
     } catch (err) {
       setTaskError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -148,7 +224,7 @@ export function TaskEditModal({
     setMoveError(null);
     try {
       await onMove(targetBoardId);
-      onClose(); // the task leaves the current board's view
+      finish(); // the task leaves the current board's view
     } catch (err) {
       setMoveError(err instanceof Error ? err.message : String(err));
       setTargetBoardId(board.id);
@@ -164,12 +240,15 @@ export function TaskEditModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true"
-      onClick={() => { if (!saving && !deleting && !spawn.spawning) onClose(); }}>
-      <div className="bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col" onClick={(e) => { e.stopPropagation(); }}>
+    <div className={fullScreen ? `${FULL_SCREEN} ${header === undefined ? "pt-[env(safe-area-inset-top)]" : ""}` : "fixed inset-0 bg-black/50 flex items-center justify-center z-50"} role="dialog" aria-modal="true"
+      style={overlayStyle(viewport)}
+      onClick={() => { if (!fullScreen && !saving && !deleting && !moving && !spawn.spawning) onClose(); }}>
+      <div className={fullScreen ? "w-full min-h-0 flex flex-col" : "bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col"} onClick={(e) => { e.stopPropagation(); }}>
+        {header}
 
-        <div className="flex flex-col gap-3 px-4 sm:px-6 pt-5 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-foreground font-semibold">Edit task</h2>
+        <div className={`flex flex-col gap-3 px-4 sm:px-6 ${header === undefined ? "pt-5" : "pt-3"} pb-3.5 sm:flex-row sm:items-center sm:justify-between`}>
+          {/* A phone header already names the card. */}
+          <h2 className={header === undefined ? "text-foreground font-semibold" : "hidden"}>Edit task</h2>
           {/* Locked while a spawn is in flight: leaving this tab would put Save and Delete — both of
               which close the modal — back within reach of a click that would race the spawn's result. */}
           <div role="tablist" aria-label="Edit task sections" className="flex gap-[3px] p-[3px] bg-muted rounded-lg">
@@ -197,10 +276,13 @@ export function TaskEditModal({
                       {boards.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
                     </select>
                     {targetBoardId !== board.id && (
-                      <button onClick={() => { void handleMove(); }} disabled={moving}
+                      <button onClick={() => { void handleMove(); }} disabled={moving || moveBlocked}
                         className="shrink-0 px-3 py-2 text-sm rounded border border-primary/60 text-primary hover:bg-primary/10 disabled:opacity-50">
                         {moving ? "Moving…" : "Move"}
                       </button>
+                    )}
+                    {targetBoardId !== board.id && moveBlocked && (
+                      <span className="shrink-0 self-center text-xs text-muted-foreground">Save changes first</span>
                     )}
                   </div>
                 </div>
@@ -248,41 +330,42 @@ export function TaskEditModal({
           {taskError !== null && <p className="text-xs text-destructive">{taskError}</p>}
           {tab === "run" && spawn.error !== null && <p className="text-xs text-destructive whitespace-pre-wrap">{spawn.error}</p>}
           {tab === "run" && description.trim() === "" && (
-            <p className="text-xs text-warning">The description is empty — the session will start without a task to read.</p>
+            <p className="text-xs text-warning">{EMPTY_DESCRIPTION_WARNING}</p>
           )}
-          <div className="flex justify-between items-center gap-3">
+          <div className={`flex justify-between items-center gap-3 ${fullScreen ? "flex-wrap" : ""}`}>
             {confirmDelete
               ? <div className="flex gap-2">
                   <span className="text-xs text-destructive self-center">Delete this task?</span>
-                  <button onClick={() => { void handleDelete(); }} disabled={deleting || saving || spawn.spawning}
+                  <button onClick={() => { void handleDelete(); }} disabled={deleting || saving || moving || spawn.spawning}
                     className="px-3 py-1.5 bg-destructive text-destructive-foreground text-xs rounded disabled:opacity-50">
                     {deleting ? "Deleting…" : "Confirm"}
                   </button>
                   <button onClick={() => { setConfirmDelete(false); }} disabled={deleting}
                     className="px-3 py-1.5 text-xs text-muted-foreground disabled:opacity-50">Cancel</button>
                 </div>
-              : <button onClick={() => { setConfirmDelete(true); }} className="text-xs text-destructive hover:text-destructive/80">Delete task</button>
+              : <button onClick={() => { setConfirmDelete(true); }} disabled={moving}
+                  className="text-xs text-destructive hover:text-destructive/80 disabled:opacity-50">Delete task</button>
             }
-            <div className="flex gap-2 items-center">
+            <div className={`flex gap-2 items-center ${fullScreen ? "ml-auto" : ""}`}>
               {tab === "task" && !dirty && <span className="text-xs text-muted-foreground">no changes</span>}
-              <button onClick={onClose} disabled={saving || deleting || spawn.spawning}
+              <button onClick={onClose} disabled={saving || deleting || moving || spawn.spawning}
                 className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50">Cancel</button>
               {/* The log is append-only and written elsewhere: no action button on its tab. */}
               {tab === "task" && (
-                <button onClick={() => { void handleSave(); }} disabled={!dirty || saving || deleting || spawn.spawning}
+                <button onClick={() => { void handleSave(); }} disabled={!dirty || saving || deleting || moving || spawn.spawning}
                   className="px-4 py-2 bg-primary text-primary-foreground text-sm rounded hover:bg-primary/90 disabled:opacity-50">
                   {saving ? "Saving…" : "Save"}
                 </button>
               )}
               {tab === "run" && (
-                <div className={`flex rounded bg-success text-success-foreground ${launching || !spawn.canSpawn ? "opacity-50" : ""}`}>
-                  <button onClick={() => { void handleLaunch("open"); }} disabled={launching || !spawn.canSpawn}
+                <div className={`flex rounded bg-success text-success-foreground ${launching || moving || !spawn.canSpawn ? "opacity-50" : ""}`}>
+                  <button onClick={() => { void handleLaunch("open"); }} disabled={launching || moving || !spawn.canSpawn}
                     className="rounded-l px-4 py-2 text-sm enabled:hover:bg-black/10">
                     {saving ? "Saving…" : spawn.spawning ? "Starting…" : "Run Claude"}
                   </button>
                   {/* Own bubble, not a title attribute: the browser's tooltip waits a second and looks foreign. */}
                   <span className="relative group/bg">
-                    <button onClick={() => { void handleLaunch("background"); }} disabled={launching || !spawn.canSpawn}
+                    <button onClick={() => { void handleLaunch("background"); }} disabled={launching || moving || !spawn.canSpawn}
                       aria-label="Run in background"
                       className="h-full rounded-r px-3 py-2 border-l border-success-foreground/25 enabled:hover:bg-black/10">
                       <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">

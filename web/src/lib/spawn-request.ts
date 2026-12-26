@@ -13,6 +13,8 @@ export interface SpawnFormState {
   readonly model: string | null;
   readonly remoteControl: boolean;
   readonly startCommand: string | null;
+  // Wins over `startCommand`: the route refuses both.
+  readonly brief?: string;
 }
 
 export function buildSpawnRequest(state: SpawnFormState): SpawnRequestBody {
@@ -22,7 +24,8 @@ export function buildSpawnRequest(state: SpawnFormState): SpawnRequestBody {
     repo: state.repo,
     ...(state.model === null ? {} : { model: state.model }),
     ...(state.remoteControl ? { remoteControl: true } : {}),
-    ...(state.startCommand === null || state.startCommand === "" ? {} : { startCommand: state.startCommand }),
+    ...(state.brief !== undefined ? { brief: state.brief }
+      : state.startCommand === null || state.startCommand === "" ? {} : { startCommand: state.startCommand }),
     spawnedBy: "operator",
   };
 }

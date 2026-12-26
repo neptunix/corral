@@ -22,10 +22,13 @@ export function useEventSource<T>(
   url: string,
   schema: ZodType<T, ZodTypeDef, unknown>,
   graceMs: number = DEFAULT_GRACE_MS,
+  onOpen?: () => void,
 ): StreamState<T> {
   const [data, setData] = useState<T | null>(null);
   const [streamDown, setStreamDown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
 
   useEffect(() => {
     // Drop the previous url's frame. This hook returns "the latest frame from THIS url", and holding a
@@ -41,7 +44,7 @@ export function useEventSource<T>(
     const recovered = (): void => { clearTimer(); setStreamDown(false); };
 
     const es = new EventSource(url);
-    es.onopen = recovered;
+    es.onopen = () => { recovered(); openRef.current?.(); };
     es.onmessage = (e: MessageEvent<string>) => {
       recovered();
       try {

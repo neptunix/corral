@@ -89,9 +89,10 @@ interface Props {
   // Undefined hides the button — no board is active (SideRail), or nothing here is fixable
   // (buildFixPreset returned null: only synthetic client rows are outstanding).
   readonly onFixIssues?: (() => void) | undefined;
+  readonly className?: string;
 }
 
-export function HealthPanel({ snapshot, streamDown, labelFor, onClose, onSnapshot, onFixIssues }: Props): JSX.Element {
+export function HealthPanel({ snapshot, streamDown, labelFor, onClose, onSnapshot, onFixIssues, className = "shrink-0 w-80 border-l" }: Props): JSX.Element {
   const rows = renderedChecks(snapshot, streamDown);
   const rollup = computeRollup(rows);
   const status = headerStatus(rollup, snapshot.answered.length, rows.length);
@@ -111,10 +112,10 @@ export function HealthPanel({ snapshot, streamDown, labelFor, onClose, onSnapsho
   };
 
   return (
-    <aside id="health-panel" className="shrink-0 w-80 border-l border-border flex flex-col overflow-hidden bg-card">
+    <aside id="health-panel" className={`${className} border-border flex flex-col overflow-hidden bg-card`}>
       <div className="px-3 py-2 border-b border-border flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <span className="text-foreground text-sm font-semibold">Health</span>
+          <span data-title className="text-foreground text-sm font-semibold">Health</span>
           <span className="text-xs text-muted-foreground">
             corral {version ?? "—"} · {checkedAt === null ? "never checked" : relativeTime(checkedAt)}
           </span>

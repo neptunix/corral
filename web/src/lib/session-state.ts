@@ -92,3 +92,16 @@ export function worstTone(tones: readonly SessionStateTone[]): SessionStateTone 
 export function sessionLinkKey(s: { readonly env: string; readonly paneId: string; readonly sessionId: string | null }): string {
   return `${s.env}:${s.paneId}:${s.sessionId ?? ""}`;
 }
+
+/** One link per session, the first: a spawn/attach race can persist two. */
+export function uniqueLinks<T extends { readonly env: string; readonly paneId: string; readonly sessionId: string | null }>(
+  links: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  return links.filter((s) => {
+    const key = sessionLinkKey(s);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

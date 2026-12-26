@@ -1,5 +1,5 @@
-import type { Board, BoardFrame, BoardState, SessionLink, Task, TaskFrame } from "@shared/board-schema";
-import { BoardSchema } from "@shared/board-schema";
+import type { Board, BoardFrame, BoardState, GlobalState, SessionLink, Task, TaskFrame } from "@shared/board-schema";
+import { BoardSchema, GlobalStateSchema } from "@shared/board-schema";
 import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import { DiagnosticsSnapshotSchema } from "@shared/diagnostics-schema";
 import type { PaneRead } from "@shared/schema";
@@ -57,6 +57,7 @@ export interface SpawnRequestBody {
   readonly model?: string;
   readonly remoteControl?: true;
   readonly startCommand?: string;
+  readonly brief?: string;
   // The web UI is always the operator — it never spawns on another session's behalf.
   readonly spawnedBy?: "operator";
 }
@@ -177,6 +178,7 @@ export const api = {
   },
   state: (boardId: string) =>
     req<BoardState>(`/api/state?board=${boardId}`),
+  recentState: async (): Promise<GlobalState> => GlobalStateSchema.parse(await req<unknown>("/api/state?view=recent")),
   sessions: {
     // Read-only pane snapshot (herdr `pane read`, no takeover) → the Unassigned mini-terminal preview.
     // `signal` lets the caller abort an in-flight read when its card unmounts (leaving the view).

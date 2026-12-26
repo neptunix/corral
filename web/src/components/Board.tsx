@@ -8,19 +8,21 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { useDroppable } from "@dnd-kit/core";
-import type { BoardFrame as BoardType, BoardState, EnrichedTask, LiveSessionData, SpawnPreset } from "@shared/board-schema";
-import { closedColumnIds, defaultColumnId } from "@shared/board-schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { BoardFrame as BoardType, BoardState, EnrichedTask, SpawnPreset } from "@shared/board-schema";
+import { defaultColumnId } from "@shared/board-schema";
+import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { z } from "zod";
 
-import { CloseCardSessionsModal, type CardSessionOffer } from "./CloseCardSessionsModal";
+import { CardDialog } from "./CardDialog";
+import { ClosedMoveQuestion } from "./ClosedMoveQuestion";
 import { TaskCard } from "./TaskCard";
 import type { Tab } from "./TaskEditModal";
-import { TaskEditModal } from "./TaskEditModal";
-import { ApiError, api } from "../lib/api";
-import { overrideKey, type OptimisticState } from "../lib/optimistic";
-import { TONE_DOT, TONE_TEXT, isLiveLink, sessionLinkKey, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
+import { api } from "../lib/api";
+import type { OptimisticState } from "../lib/optimistic";
+import { liveSessionsIn } from "../lib/session-live";
+import { TONE_DOT, TONE_TEXT, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
+import { useCardActions } from "../lib/use-card-actions";
 
 // Zod schemas for drag data (data.current is Record<string, any>). Only task/column drags remain —
 // session drag-to-attach (the old MiniPool) was removed; sessions attach via "Create task" now.
@@ -33,20 +35,6 @@ const ColumnDropDataSchema = z.object({
   type: z.literal("column"),
   columnId: z.string(),
 });
-
-/**
- * The live sessions a column is holding — a detached link has ended and is not one of them, and two
- * links resolving to one session count once, as the card itself renders them.
- */
-function liveSessionsIn(tasks: readonly EnrichedTask[]): LiveSessionData[] {
-  const seen = new Set<string>();
-  return tasks.flatMap((t) => t.sessions).filter(isLiveLink).flatMap((s) => {
-    const key = sessionLinkKey(s);
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [s.live];
-  });
-}
 
 /**
  * How many sessions are alive inside a column, and how urgent the most urgent of them is.
@@ -161,25 +149,6 @@ function DroppableColumn({ columnId, label, collapsible, tasks, boardId, onTaskE
   );
 }
 
-type TaskPatch = Partial<Pick<EnrichedTask, "title" | "description" | "status" | "priority">>;
-
-/** Whether a patch would actually change the card. A patch that changes nothing is not worth a write. */
-function changesTask(task: EnrichedTask, patch: TaskPatch): boolean {
-  return (patch.title !== undefined && patch.title !== task.title)
-    || (patch.description !== undefined && patch.description !== task.description)
-    || (patch.status !== undefined && patch.status !== task.status)
-    || (patch.priority !== undefined && patch.priority !== task.priority);
-}
-
-/** A move into a closed column, held unwritten until the operator answers for the sessions on it. */
-interface ClosedMove {
-  readonly taskId: string;
-  readonly taskTitle: string;
-  readonly status: string;
-  readonly columnLabel: string;
-  readonly sessions: readonly CardSessionOffer[];
-}
-
 interface Props {
   readonly boardState: BoardState;
   readonly boards: readonly BoardType[];
@@ -205,9 +174,7 @@ export function Board({
   const [fixPreset, setFixPreset] = useState<SpawnPreset | null>(null);
   // The section the modal opens on; set with editingTask by the card's log badge, cleared with it.
   const [editingTab, setEditingTab] = useState<Tab | undefined>(undefined);
-  // A move into a closed column that is waiting to be confirmed, because live sessions are attached.
-  // NOTHING is written while this is set — the card has not moved (see CloseCardSessionsModal).
-  const [pendingMove, setPendingMove] = useState<ClosedMove | null>(null);
+  const actions = useCardActions({ board, tasks, onChanged: onBoardStateChange, onMarkOptimistic, onClearOptimistic });
 
   // Mutated during render, read inside the effect's async callback below — the "latest ref" pattern.
   // NOT a dependency: reading a fresher board.id at resolve time is the point, not re-running on it.
@@ -254,33 +221,9 @@ export function Board({
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
   );
 
-  // A card landing in a closed column is the operator saying the work is over — the sessions on it
-  // usually are too, but nothing closes them today, so they linger as orphan panes. Ask FIRST: the
-  // status write happens only if they answer, so cancelling leaves the card where it was. Returns the
-  // pending move to confirm, or null when the move needs no question and can just be written.
-  const moveNeedingConfirmation = useCallback((taskId: string, newStatus: string): ClosedMove | null => {
-    if (!closedColumnIds(board.columns).has(newStatus)) return null;
-    const task = tasks.find((t) => t.id === taskId);
-    if (task === undefined) return null;
-    // Detached links are sessions that already ended. Without this filter every card drifting into a
-    // closed column — a tracking strip, an archive — would ask a question with nothing behind it.
-    const live = task.sessions.filter(isLiveLink);
-    if (live.length === 0) return null;
-    return {
-      taskId,
-      taskTitle: task.title,
-      status: newStatus,
-      // Snapshotted with the rest: the dialog names the column the card is headed for, which a later
-      // board refresh must not rewrite under it.
-      columnLabel: board.columns.find((c) => c.id === newStatus)?.label ?? newStatus,
-      sessions: live.map((s) => ({
-        env: s.env, paneId: s.paneId, sessionId: s.sessionId, name: s.name,
-        tone: sessionStateTone(s.live), label: sessionStateLabel(s.live),
-      })),
-    };
-  }, [board.columns, tasks]);
+  const { moveNeedingConfirmation, setPendingMove } = actions;
 
-  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+  const handleDragEnd = async (event: DragEndEvent): Promise<void> => {
     const { active, over } = event;
     if (over === null) return;
 
@@ -299,19 +242,18 @@ export function Board({
 
       if (newColumnId !== "" && tasks.find((t) => t.id === taskId)?.status !== newColumnId) {
         const pending = moveNeedingConfirmation(taskId, newColumnId);
-        // Nothing is written yet — the card snaps back to its column until the dialog is answered.
+        // Nothing is written yet: the card snaps back until the dialog is answered.
         if (pending !== null) { setPendingMove(pending); return; }
         try {
           await api.tasks.update(board.id, taskId, { status: newColumnId });
         } catch (err) {
-          // A failed move otherwise just snaps back with no feedback (the card wasn't optimistically
-          // persisted). Surface it, then re-sync to the server's truth like the other handlers.
+          // A failed move only snaps back, so say why and re-sync.
           window.alert(`Move failed: ${err instanceof Error ? err.message : String(err)}`);
         }
         onBoardStateChange();
       }
     }
-  }, [board.id, tasks, onBoardStateChange, moveNeedingConfirmation]);
+  };
 
   const tasksByColumn = new Map<string, EnrichedTask[]>();
   for (const col of board.columns) tasksByColumn.set(col.id, []);
@@ -319,37 +261,6 @@ export function Board({
     const col = tasksByColumn.get(task.status);
     if (col !== undefined) col.push(task);
     else (tasksByColumn.get(defaultColumnId(board.columns) ?? "") ?? []).push(task);
-  }
-
-  // Rejects on a server refusal so TaskEditModal's own catch keeps the modal open and shows the
-  // message, instead of closing on a failure it never saw (mirrors BoardSettingsModal's onSave).
-  function handleSave(patch: Partial<Pick<EnrichedTask, "title" | "description" | "status" | "priority">>): Promise<void> {
-    if (editingTask === null) return Promise.resolve();
-    // The modal submits every field, changed or not, so compare before asking — otherwise renaming a
-    // card that already sits in a closed column would ask about its sessions again.
-    const { id: taskId, status: wasStatus } = editingTask;
-    const pending = patch.status !== undefined && patch.status !== wasStatus
-      ? moveNeedingConfirmation(taskId, patch.status)
-      : null;
-    // Save everything EXCEPT the move when the move needs confirming: dropping the whole save would
-    // throw away title and description edits made in the same submit, which nobody asked about. When
-    // the move is the ONLY change there is nothing left to save — and writing the patch anyway would
-    // bump `updatedAt` on a card that never moved, so cancelling would still have edited it.
-    const immediate = pending === null ? patch : { ...patch, status: wasStatus };
-    const nothingToSave = pending !== null && !changesTask(editingTask, immediate);
-    if (nothingToSave) { setPendingMove(pending); return Promise.resolve(); }
-    return api.tasks.update(board.id, taskId, immediate).then(() => {
-      onBoardStateChange();
-      if (pending !== null) setPendingMove(pending);
-    });
-  }
-
-  // Same reject-on-refusal contract as onSave. Closing is TaskEditModal's job (it calls onClose once
-  // this resolves) — this only runs the delete and refreshes state, so a refusal never gets a chance
-  // to race an unconditional close.
-  function handleDelete(): Promise<void> {
-    if (editingTask === null) return Promise.resolve();
-    return api.tasks.delete(board.id, editingTask.id).then(() => { onBoardStateChange(); });
   }
 
   function handleClose(): void {
@@ -366,47 +277,12 @@ export function Board({
       .catch((err: unknown) => { window.alert(`Detach failed: ${err instanceof Error ? err.message : String(err)}`); });
   }
 
-  // The optimistic override key for a session row, resolved from the current board (id-first via
-  // overrideKey, so a resume that rebinds the paneId keeps its override). null if the link vanished.
-  // Resolves by sessionId when present (stable across a pane rebind); falls back to env/paneId otherwise.
-  function sessionKey(taskId: string, env: string, paneId: string, sessionId: string | null): string | null {
-    const link = tasks.find((t) => t.id === taskId)?.sessions.find((s) =>
-      sessionId !== null && sessionId !== "" ? s.sessionId === sessionId : (s.env === env && s.paneId === paneId));
-    return link === undefined ? null : overrideKey(link);
-  }
-
-  // Close = kill the herdr tab but keep the task→session link; the session goes detached on next poll.
-  // Returns a promise (the close modal awaits it) and rethrows on failure so the modal can show the error.
-  async function handleCloseSession(taskId: string, env: string, paneId: string, sessionId: string | null): Promise<void> {
-    const key = sessionKey(taskId, env, paneId, sessionId);
-    if (key !== null) onMarkOptimistic(key, "closing");
-    try {
-      await api.tasks.close(board.id, taskId, env, paneId, sessionId);
-    } catch (err) {
-      // `no_live_pane` is the END STATE, not a failure: the pane is already gone. Liveness on the
-      // board is up to one poll old, and the session may have been closed from the terminal, from
-      // another tab, or a moment ago from here — so a close arriving late must not report an error
-      // for having got what it asked for. Only refusals about a DIFFERENT session (`pane_reused`) or
-      // a broken request stay errors.
-      if (!(err instanceof ApiError && err.code === "no_live_pane")) {
-        if (key !== null) onClearOptimistic(key);
-        throw err instanceof Error ? err : new Error(String(err));
-      }
-    }
-    onBoardStateChange();
-  }
-
-  // Resume = restart a detached session (`claude --resume <uuid>`), rebinding the link to the new pane,
-  // then auto-open it (mirrors the post-spawn auto-open in TaskEditModal's onSpawn flow). Flip the row to
-  // live immediately; revert on error.
+  // Restart a detached session, then open it.
   function handleResumeSession(taskId: string, env: string, paneId: string, sessionId: string | null): void {
     const title = tasks.find((t) => t.id === taskId)?.title;
-    const key = sessionKey(taskId, env, paneId, sessionId);
-    if (key !== null) onMarkOptimistic(key, "resuming");
-    void api.tasks.resume(board.id, taskId, env, paneId, sessionId).then((link) => {
-      onBoardStateChange();
-      onOpenSession(link.env, link.paneId, true, title);
-    }).catch((err: unknown) => { if (key !== null) onClearOptimistic(key); console.error(err); });
+    void actions.resumeSession(taskId, env, paneId, sessionId)
+      .then((link) => { onOpenSession(link.env, link.paneId, true, title); })
+      .catch((err: unknown) => { console.error(err); });
   }
 
   return (
@@ -430,7 +306,7 @@ export function Board({
               onTaskEdit={(task, tab) => { setEditingTask(task); setEditingTab(tab); }}
               onOpenSession={onOpenSession}
               onDetachSession={handleDetachSession}
-              onCloseSession={handleCloseSession}
+              onCloseSession={actions.closeSession}
               onResumeSession={handleResumeSession}
             />
           ))}
@@ -438,48 +314,25 @@ export function Board({
       </DndContext>
 
       {editingTask !== null && (
-        // Keyed on task id: without it, the fix-issues effect swapping editingTask while a DIFFERENT
-        // task's modal is already open reuses this instance instead of remounting it, so its
-        // useState(task.x) field initializers keep the old task's stale values under the new task's id.
-        <TaskEditModal
+        // Keyed on task id: the fix-issues flow can swap cards under an open dialog, which must remount.
+        <CardDialog
           key={editingTask.id}
-          // The live card, so the Log tab sees the frame's counters move while the modal is open;
-          // the snapshot only until the next frame carries the card (a just-created one).
-          task={tasks.find((t) => t.id === editingTask.id) ?? editingTask}
+          task={editingTask}
           board={board}
-          envs={Object.entries(envs).map(([id, e]) => ({ id, label: e.label ?? id, reachable: e.reachable }))}
-          onSave={handleSave}
-          onDelete={handleDelete}
-          onSpawn={async (body) => {
-            const link = await api.tasks.spawn(board.id, editingTask.id, body);
-            onBoardStateChange();
-            return link;
-          }}
-          onOpenSession={onOpenSession}
+          tasks={tasks}
           boards={boards}
-          onMove={async (toBoardId) => {
-            await api.tasks.move(board.id, editingTask.id, toBoardId);
-            onBoardStateChange();
-          }}
+          envs={envs}
+          onChanged={onBoardStateChange}
+          onMarkOptimistic={onMarkOptimistic}
+          onClearOptimistic={onClearOptimistic}
+          onOpenSession={onOpenSession}
           onClose={handleClose}
           initialTab={fixPreset === null ? editingTab : "run"}
           extraPreset={fixPreset}
         />
       )}
 
-      {pendingMove !== null && (
-        <CloseCardSessionsModal
-          taskTitle={pendingMove.taskTitle}
-          columnLabel={pendingMove.columnLabel}
-          sessions={pendingMove.sessions}
-          onMove={async () => {
-            await api.tasks.update(board.id, pendingMove.taskId, { status: pendingMove.status });
-            onBoardStateChange();
-          }}
-          onCloseOne={(s) => handleCloseSession(pendingMove.taskId, s.env, s.paneId, s.sessionId)}
-          onDismiss={() => { setPendingMove(null); }}
-        />
-      )}
+      <ClosedMoveQuestion actions={actions} />
     </>
   );
 }

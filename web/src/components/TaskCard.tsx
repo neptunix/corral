@@ -9,18 +9,11 @@ import { RestoreSessionModal } from "./RestoreSessionModal";
 import { api } from "../lib/api";
 import { newSince, readLogSeen, seenKey } from "../lib/log-seen";
 import { CLOSING_STATUS, RESUMING_STATUS } from "../lib/optimistic";
-import { TONE_DOT, isLiveLink, sessionLinkKey, sessionStateLabel, sessionStateTone } from "../lib/session-state";
+import { PRIORITY_LABEL, PRIORITY_STYLE } from "../lib/priority";
+import { TONE_DOT, isLiveLink, sessionLinkKey, sessionStateLabel, sessionStateTone, uniqueLinks } from "../lib/session-state";
 import { foldable, sessionItems } from "../lib/session-tree";
 import type { SessionItem } from "../lib/session-tree";
 import { relativeTime } from "../lib/time";
-
-const PRIORITY_STYLE: Record<string, string> = {
-  p0: "bg-red-900/60 text-red-300 light:bg-red-100 light:text-red-700",
-  p1: "bg-orange-900/60 text-orange-300 light:bg-orange-100 light:text-orange-700",
-  p2: "bg-yellow-900/60 text-yellow-300 light:bg-yellow-100 light:text-yellow-800",
-  p3: "bg-slate-700 text-slate-300 light:bg-slate-200 light:text-slate-700",
-};
-const PRIORITY_LABEL: Record<string, string> = { p0: "P0", p1: "P1", p2: "P2", p3: "P3" };
 
 interface Props {
   readonly task: EnrichedTask;
@@ -41,16 +34,8 @@ export function TaskCard({ task, boardId, onEdit, onOpenLog, onOpenSession, onDe
   // row opens that specific one; the ⚙ always edits. With no session, the body falls to edit.
   const liveSession = task.sessions.find(isLiveLink);
   const primary = liveSession ?? task.sessions[0];
-  // Safety net against a server-side link bug (a spawn/attach race can persist two links resolving to
-  // the same live session): collapse duplicates before rendering. Same key as the column marker's
-  // count, so the two can never disagree about how many sessions a card holds.
-  const seenSessionKeys = new Set<string>();
-  const dedupedSessions = task.sessions.filter((s) => {
-    const key = sessionLinkKey(s);
-    if (seenSessionKeys.has(key)) return false;
-    seenSessionKeys.add(key);
-    return true;
-  });
+  // The same rule as the column marker's count, so the two cannot disagree.
+  const dedupedSessions = uniqueLinks(task.sessions);
   const [showClosed, setShowClosed] = useState(false);
   const canFold = foldable(dedupedSessions);
   const items = sessionItems(dedupedSessions, !showClosed);

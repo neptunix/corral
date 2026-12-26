@@ -1,6 +1,7 @@
 import { useEffect, useState, type JSX } from "react";
 
 import { TONE_DOT, type SessionStateTone } from "../lib/session-state";
+import { TOUCH_TARGETS } from "../lib/touch-targets";
 
 export interface CardSessionOffer {
   readonly env: string;
@@ -18,6 +19,8 @@ interface Props {
   readonly onMove: () => Promise<void>;    // writes the status; nothing has moved before this runs
   readonly onCloseOne: (session: CardSessionOffer) => Promise<void>;
   readonly onDismiss: () => void;          // cancel: no move, no close
+  readonly touch?: boolean;
+  readonly onBusyChange?: (busy: boolean) => void;
 }
 
 // Asked BEFORE the card moves into a closed column, when sessions on it are still live. Nothing has
@@ -28,7 +31,7 @@ interface Props {
 // The heading is the question; the card title rides above as one truncated line, because the board
 // behind the dialog is what identifies it. Each row carries the dot and the env·pane that say WHICH
 // session — the two things that decide whether closing it is safe.
-export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMove, onCloseOne, onDismiss }: Props): JSX.Element {
+export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMove, onCloseOne, onDismiss, touch = false, onBusyChange }: Props): JSX.Element {
   // Shrinks to the ones still open. A close is a pane kill and cannot be undone or repeated: retrying
   // the whole list would re-send the successes, and the server answers a dead pane with 404 — so the
   // first retry would fail on an already-closed row and never reach the one still running.
@@ -41,6 +44,12 @@ export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMov
   // cancellable either — by then the card really has moved, whatever happens to the rest.
   const [moved, setMoved] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!busy) return;
+    onBusyChange?.(true);
+    return () => { onBusyChange?.(false); };
+  }, [busy, onBusyChange]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
@@ -62,13 +71,19 @@ export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMov
     }
   }
 
+  // The busy effect reports too late for a caller that guards dismissal.
+  function finish(): void {
+    onBusyChange?.(false);
+    onDismiss();
+  }
+
   async function run(closeSessions: boolean): Promise<void> {
     setBusy(true);
     setFailures([]);
     // The move goes first and a failed one stops here: closing the sessions of a card that never
     // moved is the one outcome nobody asked for.
     if (!await move()) { setBusy(false); return; }
-    if (!closeSessions) { setBusy(false); onDismiss(); return; }
+    if (!closeSessions) { setBusy(false); finish(); return; }
 
     const failed: { id: string; name: string; message: string }[] = [];
     const stillOpen: CardSessionOffer[] = [];
@@ -82,7 +97,7 @@ export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMov
       }
     }
     setBusy(false);
-    if (stillOpen.length === 0) { onDismiss(); return; }
+    if (stillOpen.length === 0) { finish(); return; }
     setRemaining(stillOpen);
     setFailures(failed);
   }
@@ -91,7 +106,7 @@ export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMov
   const sessionCount = n === 1 ? "1 session" : `${String(n)} sessions`;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 ${touch ? TOUCH_TARGETS : ""}`}
       role="dialog"
       aria-modal="true"
       onPointerDown={(e) => { e.stopPropagation(); }}
