@@ -123,9 +123,10 @@ on another site may be able to open the terminal using your sign-in.
 ## On a phone
 
 The same page has a phone layout. You get it on screens up to 639 px wide, and on touch screens up
-to 500 px high (a phone turned sideways). A narrow window on a computer gets it too. corral itself
-offers no way in from another device: it listens on loopback only and has no login — read
-[Security model](#security-model) and the paragraph on reverse proxies above before changing that.
+to 500 px high (a phone turned sideways). A narrow window on a computer gets it too. This page
+cannot be opened from another device as it is: corral listens on loopback only and has no login —
+read [Security model](#security-model) and the paragraph on reverse proxies above before changing
+that. The [phone gateway](#phone-gateway) needs none of this, because it works through the Claude app.
 
 The bottom bar has three entries:
 
@@ -827,7 +828,7 @@ The dirs you install into must match each environment's `claudeConfigDirs` in
 - **All herdr/SSH calls use `execFile` with argument arrays** — no shell string
   interpolation; remote commands quote user tokens with `shell-quote`.
 - **Environments are trusted startup config** — never writable through the API.
-- **The [phone gateway](#phone-gateway) is the one way in from outside the machine**, and it is off
+- **The [phone gateway](#phone-gateway) is the one way in that corral itself provides**, and it is off
   by default. While it is on, whoever uses its Claude account can read your sessions' screens and
   edit cards, and can start, resume and close sessions after approving each action. The approvals
   are Claude Code permission rules that corral writes; the corral server does not enforce them.
