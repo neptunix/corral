@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,7 +24,7 @@ afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
 function hookTitle(settings: string): string {
   const command = SettingsSchema.parse(JSON.parse(settings)).hooks.UserPromptSubmit[0].hooks[0].command;
-  const out = execFileSync("sh", ["-c", command], { input: JSON.stringify({ prompt: "hi" }), encoding: "utf8" });
+  const out = execFileSync("sh", ["-c", command], { input: JSON.stringify({ session_id: randomUUID(), prompt: "hi" }), encoding: "utf8" });
   return z.object({ hookSpecificOutput: z.object({ sessionTitle: z.string() }) }).parse(JSON.parse(out))
     .hookSpecificOutput.sessionTitle;
 }
@@ -61,6 +62,14 @@ describe("writeGatewayFolder", () => {
     await writeGatewayFolder({ dir, name: "old", nodePath: process.execPath });
     await writeGatewayFolder({ dir, name: "new", nodePath: process.execPath });
     expect(hookTitle(readFileSync(path.join(dir, ".claude", "settings.json"), "utf8"))).toBe("new · hi");
+  });
+
+  it("keeps the list of conversations the hook has named", async () => {
+    const dir = path.join(root, "gateway");
+    await writeGatewayFolder({ dir, name: "local", nodePath: process.execPath });
+    writeFileSync(path.join(dir, ".claude", "titled"), "s1\n");
+    await writeGatewayFolder({ dir, name: "local", nodePath: process.execPath });
+    expect(readFileSync(path.join(dir, ".claude", "titled"), "utf8")).toBe("s1\n");
   });
 });
 
