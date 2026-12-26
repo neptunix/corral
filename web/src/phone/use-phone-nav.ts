@@ -54,6 +54,8 @@ const pushEntry = (depth: number): void => { window.history.pushState({ corralDe
 
 // A traversal the browser dropped fires no popstate.
 const TRAVERSAL_TIMEOUT_MS = 1000;
+// Past this, a popstate there is the user's.
+const LATE_POPSTATE_MS = 5000;
 
 interface Move {
   readonly to: number;
@@ -70,6 +72,7 @@ export function usePhoneNav(): PhoneNav {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The target of a traversal given up on, whose popstate may still arrive.
   const expiredRef = useRef<number | null>(null);
+  const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const popped = useRef(false);
   const mounted = useRef(false);
   const attached = useRef(false);
@@ -96,6 +99,8 @@ export function usePhoneNav(): PhoneNav {
     timer.current = setTimeout(() => {
       moveRef.current = null;
       expiredRef.current = move.to;
+      clearTimeout(expiry.current);
+      expiry.current = setTimeout(() => { expiredRef.current = null; }, LATE_POPSTATE_MS);
       if (!attached.current) return;
       // A lost traversal back is retried only for a new target, so it cannot loop.
       if (move.forward || layersRef.current.length !== move.to) follow();

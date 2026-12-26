@@ -42,9 +42,11 @@ export function RestoreLayer({ layer, data, nav }: Props): JSX.Element {
     const state = BoardStateSchema.safeParse(await api.state(boardId));
     if (!state.success) throw new Error("The board could not be read");
     for (const task of state.data.tasks) {
-      const link = task.sessions.find((s) => s.sessionId === sessionId && isLiveLink(s));
+      // A new pane means it was resumed, even before a poll shows it live.
+      const link = task.sessions.find((s) => s.sessionId === sessionId && (s.paneId !== paneId || isLiveLink(s)));
       if (link !== undefined) {
-        return { env: link.env, paneId: link.paneId, sessionId, boardId, taskId: task.id, title: task.title, awaitAgent: false };
+        const awaitAgent = link.paneId !== paneId;
+        return { env: link.env, paneId: link.paneId, sessionId, boardId, taskId: task.id, title: task.title, awaitAgent };
       }
     }
     return null;

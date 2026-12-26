@@ -308,14 +308,15 @@ export function TaskEditModal({
             {confirmDelete
               ? <div className="flex gap-2">
                   <span className="text-xs text-destructive self-center">Delete this task?</span>
-                  <button onClick={() => { void handleDelete(); }} disabled={deleting || saving || spawn.spawning}
+                  <button onClick={() => { void handleDelete(); }} disabled={deleting || saving || moving || spawn.spawning}
                     className="px-3 py-1.5 bg-destructive text-destructive-foreground text-xs rounded disabled:opacity-50">
                     {deleting ? "Deleting…" : "Confirm"}
                   </button>
                   <button onClick={() => { setConfirmDelete(false); }} disabled={deleting}
                     className="px-3 py-1.5 text-xs text-muted-foreground disabled:opacity-50">Cancel</button>
                 </div>
-              : <button onClick={() => { setConfirmDelete(true); }} className="text-xs text-destructive hover:text-destructive/80">Delete task</button>
+              : <button onClick={() => { setConfirmDelete(true); }} disabled={moving}
+                  className="text-xs text-destructive hover:text-destructive/80 disabled:opacity-50">Delete task</button>
             }
             <div className={`flex gap-2 items-center ${fullScreen ? "ml-auto" : ""}`}>
               {tab === "task" && !dirty && <span className="text-xs text-muted-foreground">no changes</span>}
@@ -323,20 +324,20 @@ export function TaskEditModal({
                 className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50">Cancel</button>
               {/* The log is append-only and written elsewhere: no action button on its tab. */}
               {tab === "task" && (
-                <button onClick={() => { void handleSave(); }} disabled={!dirty || saving || deleting || spawn.spawning}
+                <button onClick={() => { void handleSave(); }} disabled={!dirty || saving || deleting || moving || spawn.spawning}
                   className="px-4 py-2 bg-primary text-primary-foreground text-sm rounded hover:bg-primary/90 disabled:opacity-50">
                   {saving ? "Saving…" : "Save"}
                 </button>
               )}
               {tab === "run" && (
                 <div className={`flex rounded bg-success text-success-foreground ${launching || !spawn.canSpawn ? "opacity-50" : ""}`}>
-                  <button onClick={() => { void handleLaunch("open"); }} disabled={launching || !spawn.canSpawn}
+                  <button onClick={() => { void handleLaunch("open"); }} disabled={launching || moving || !spawn.canSpawn}
                     className="rounded-l px-4 py-2 text-sm enabled:hover:bg-black/10">
                     {saving ? "Saving…" : spawn.spawning ? "Starting…" : "Run Claude"}
                   </button>
                   {/* Own bubble, not a title attribute: the browser's tooltip waits a second and looks foreign. */}
                   <span className="relative group/bg">
-                    <button onClick={() => { void handleLaunch("background"); }} disabled={launching || !spawn.canSpawn}
+                    <button onClick={() => { void handleLaunch("background"); }} disabled={launching || moving || !spawn.canSpawn}
                       aria-label="Run in background"
                       className="h-full rounded-r px-3 py-2 border-l border-success-foreground/25 enabled:hover:bg-black/10">
                       <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">

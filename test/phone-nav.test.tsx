@@ -213,4 +213,19 @@ describe("usePhoneNav", () => {
     late();
     expect(kinds(result)).toEqual([]);
   });
+
+  it("forgets an expired traversal, so a much later Back counts", () => {
+    const { result } = nav();
+    vi.useFakeTimers();
+    act(() => { result.current.push(card); });
+    vi.spyOn(window.history, "go").mockImplementation(() => undefined);
+    act(() => { result.current.pop(); });
+    act(() => { vi.advanceTimersByTime(20_000); });
+    act(() => { result.current.push({ kind: "more" }); });
+    act(() => {
+      window.history.replaceState(null, "");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+    });
+    expect(kinds(result)).toEqual([]);
+  });
 });

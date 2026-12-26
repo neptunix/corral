@@ -71,10 +71,20 @@ function deferredMove(): () => Promise<void> {
 describe("a board move in flight", () => {
   it("cannot be dismissed by Cancel or Escape, and closes the card once", async () => {
     const finish = deferredMove();
+    vi.spyOn(api.envs, "spawnTargets").mockResolvedValue({ spaces: [{ workspaceId: "w1", label: "app" }], repos: [] });
     await openCard();
+    retitle();
     fireEvent.change(screen.getByDisplayValue("Kitchen"), { target: { value: "b2" } });
     click("Move");
     expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(true);
+    const locked = (name: string): boolean => screen.getByRole("button", { name }).hasAttribute("disabled");
+    expect(locked("Delete task")).toBe(true);
+    expect(locked("Save")).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "▶ Run Claude" }));
+    await act(() => Promise.resolve());
+    expect(locked("Run Claude")).toBe(true);
+    expect(locked("Run in background")).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "Task" }));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByText("Edit task")).toBeTruthy();
     await finish();
@@ -130,7 +140,7 @@ describe("Restore never starts a session twice", () => {
     const resume = vi.spyOn(api.tasks, "resume");
     openRestore(stateWith(revived()));
     click("Restore");
-    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|false"); });
+    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|true"); });
     expect(resume).not.toHaveBeenCalled();
   });
 
@@ -141,8 +151,27 @@ describe("Restore never starts a session twice", () => {
     await screen.findByRole("alert");
     backend.states.b1 = stateWith(revived());
     click("Retry");
-    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|false"); });
+    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|true"); });
     expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the new pane on a quick Retry, before the poll shows it live", async () => {
+    const resume = vi.spyOn(api.tasks, "resume").mockRejectedValue(new ApiError("network error", null));
+    const backend = openRestore(stateWith(ended("p1")));
+    click("Restore");
+    await screen.findByRole("alert");
+    backend.states.b1 = stateWith({ ...ended("p7"), sessionId: "sid-p1" });
+    click("Retry");
+    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p7|true"); });
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("attaches at once to a session live in the same pane", async () => {
+    const resume = vi.spyOn(api.tasks, "resume");
+    openRestore(stateWith(link("p1")));
+    click("Restore");
+    await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p1|false"); });
+    expect(resume).not.toHaveBeenCalled();
   });
 
   it("refreshes the list after a failure", async () => {
