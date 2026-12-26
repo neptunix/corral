@@ -43,14 +43,15 @@ export function useGateway(open: boolean): Gateway {
   useEffect(refresh, [refresh]);
   useEffect(() => {
     if (!open) return;
+    setActionError(null);
     refresh();
     const timer = setInterval(refresh, POLL_MS);
     return () => { clearInterval(timer); };
   }, [open, refresh]);
 
-  const run = (action: () => Promise<GatewayStatus>): void => {
+  const run = (action: () => Promise<GatewayStatus>, blocking = true): void => {
     generation.current += 1;
-    setPending(true);
+    if (blocking) setPending(true);
     setActionError(null);
     action()
       .then((next) => {
@@ -58,13 +59,16 @@ export function useGateway(open: boolean): Gateway {
         setStatus(next);
       })
       .catch((err: unknown) => { setActionError(messageOf(err)); })
-      .finally(() => { setPending(false); });
+      .finally(() => { if (blocking) setPending(false); });
   };
 
   return {
     available, status, pending,
     error: actionError ?? loadError,
-    configure: (change) => { run(() => api.gateway.configure(change)); },
+    configure: (change) => {
+      // A name-only save must not disable controls: the tap that blurred the field would be lost.
+      run(() => api.gateway.configure(change), change.enabled !== undefined || change.env !== undefined);
+    },
     end: (sessionId) => { run(() => api.gateway.end(sessionId)); },
   };
 }

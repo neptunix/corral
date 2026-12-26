@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { JSX } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { NAME_MAX } from "../server/spawn.ts";
 import { GatewayPanel } from "../web/src/components/GatewayPanel";
 import { SideRail } from "../web/src/components/SideRail";
 import { api, ApiError } from "../web/src/lib/api";
@@ -45,6 +46,15 @@ describe("GatewayPanel", () => {
     render(panel({ status: status({ phase: "waiting" }), onOpenTerminal }));
     fireEvent.click(screen.getByRole("button", { name: "Open terminal" }));
     expect(onOpenTerminal).toHaveBeenCalledWith("local", "w1:p1");
+  });
+
+  it("opens the terminal of a gateway that is not working, when it has a pane", () => {
+    const onOpenTerminal = vi.fn();
+    const { rerender } = render(panel({ status: status({ phase: "not_working" }), onOpenTerminal }));
+    fireEvent.click(screen.getByRole("button", { name: "Open terminal" }));
+    expect(onOpenTerminal).toHaveBeenCalledWith("local", "w1:p1");
+    rerender(panel({ status: status({ phase: "not_working", paneId: null }) }));
+    expect(screen.queryByRole("button", { name: "Open terminal" })).toBe(null);
   });
 
   it("shows why a start is slow and when the next attempt is", () => {
@@ -106,6 +116,11 @@ describe("GatewayPanel", () => {
   it("disables the switch while a request is pending", () => {
     render(panel({ pending: true }));
     expect(toggle()).toHaveProperty("disabled", true);
+  });
+
+  it("limits the name to what the server takes", () => {
+    render(panel());
+    expect(nameField().maxLength).toBe(NAME_MAX);
   });
 
   it("saves a changed name on blur and on Enter, and nothing else", () => {
@@ -215,6 +230,40 @@ describe("SideRail gateway", () => {
     await flush();
     await act(async () => { late[0]?.(status()); await Promise.resolve(); });
     expect(toggle().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("keeps the switch and End usable while only the name is saving", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api.gateway, "get").mockResolvedValue(status({ conversations: [conversation()] }));
+    const done: ((s: GatewayStatus) => void)[] = [];
+    vi.spyOn(api.gateway, "configure").mockImplementation(() => new Promise((resolve) => { done.push(resolve); }));
+    render(rail());
+    fireEvent.click(button());
+    await flush();
+    fireEvent.change(nameField(), { target: { value: "laptop" } });
+    fireEvent.blur(nameField());
+    expect(toggle()).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "End and archive" })).toHaveProperty("disabled", false);
+    fireEvent.click(toggle());
+    await act(async () => { done[0]?.(status()); await Promise.resolve(); });
+    await flush();
+    expect(toggle()).toHaveProperty("disabled", true);
+  });
+
+  it("forgets an action's error when the panel is opened again", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api.gateway, "get").mockResolvedValue(status());
+    vi.spyOn(api.gateway, "configure").mockRejectedValue(new ApiError("herdr does not answer", "conflict"));
+    render(rail());
+    fireEvent.click(button());
+    await flush();
+    fireEvent.click(toggle());
+    await flush();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    await flush();
+    expect(screen.queryByRole("alert")).toBe(null);
   });
 
   it("hides the button when the server has no gateway", async () => {

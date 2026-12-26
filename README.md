@@ -1078,6 +1078,8 @@ tells several gateways apart. To change the environment, turn the gateway off fi
 
 The first time, Claude Code asks whether you trust the gateway's folder (`$CORRAL_HOME/gateway`).
 The panel shows that it is waiting for you and links to the terminal where you answer. Do it once.
+Claude Code's question may name a wider folder: when `$CORRAL_HOME` is a git repository (corral makes
+it one), your answer also trusts that whole folder.
 
 The panel shows one of these states: off, starting, waiting for you, running, or not working (with
 the last lines of the server's screen).

@@ -3,6 +3,9 @@ import { useState, type JSX } from "react";
 
 import type { GatewayChange } from "../lib/api";
 
+// Mirrors NAME_MAX in server/spawn.ts.
+const NAME_MAX = 96;
+
 const PHASE_WORD: Record<GatewayPhase, string> = {
   off: "Off", starting: "Starting", waiting: "Waiting for you", running: "Running", not_working: "Not working",
 };
@@ -66,7 +69,7 @@ function Phase({ status, onOpenTerminal }: {
           <span className="text-xs text-muted-foreground">{`${String(conversations.length)} of ${String(capacity)}`}</span>
         )}
       </div>
-      {phase === "waiting" && env !== null && paneId !== null && (
+      {(phase === "waiting" || phase === "not_working") && env !== null && paneId !== null && (
         <button type="button" className={BUTTON} onClick={() => { onOpenTerminal(env, paneId); }}>Open terminal</button>
       )}
       {troubled && detail !== "" && (
@@ -114,7 +117,7 @@ function Settings({ status, pending, onToggle, onEnv, onName }: {
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
         Name
         {/* keyed so a name saved elsewhere replaces the draft */}
-        <input key={name} className={FIELD} defaultValue={name} disabled={pending}
+        <input key={name} className={FIELD} defaultValue={name} disabled={pending} maxLength={NAME_MAX}
                onBlur={(e) => { commit(e.target.value); }}
                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
       </label>
