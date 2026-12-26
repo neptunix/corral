@@ -20,6 +20,9 @@ interface Server {
   boards: BoardFrame[];
   create: () => Promise<Reply>;
   spawn: () => Promise<Reply>;
+  patch: () => Promise<Reply>;
+  /** Answers a board read with what the card held when it was asked. */
+  state: (body: unknown) => Promise<Reply>;
   sessions: EnrichedSessionLink[];
   card: { title: string; description: string };
   envs: Record<string, { reachable: boolean; label?: string }>;
@@ -41,6 +44,8 @@ function serve(over: Partial<Server> = {}): Server {
     boards: [boardFrame("b1", "Kitchen"), { ...boardFrame("b2", "Garden"), spawnPresets: [PLAN], defaultSpawnPresetId: "plan" }],
     create: () => ok(task("t1", "created")),
     spawn: () => ok(spawned),
+    patch: () => ok(task("t1", "updated")),
+    state: ok,
     sessions: [],
     card: { title: "created", description: "" },
     envs: { laptop: { reachable: true, label: "Laptop" } },
@@ -63,11 +68,11 @@ function serve(over: Partial<Server> = {}): Server {
     }
     const reply = method === "POST" && url.endsWith("/spawn") ? await server.spawn()
       : method === "POST" ? await server.create()
-        : method === "PATCH" ? { status: 200, body: task("t1", "updated") }
+        : method === "PATCH" ? await server.patch()
           : url === "/api/boards" ? { status: 200, body: server.boards }
             : url === "/api/state?view=recent" ? { status: 200, body: globalState({ envs: server.envs, recent: [], waitingByBoard: {} }) }
               : url.endsWith("/spawn-targets") ? { status: 200, body: { spaces: [], repos: server.repos } }
-                : { status: 200, body: boardState(url.slice(-2), "Board", [{ ...task("t1", server.card.title, server.sessions), description: server.card.description }]) };
+                : await server.state(boardState(url.slice(-2), "Board", [{ ...task("t1", server.card.title, server.sessions), description: server.card.description }]));
     if (reply === "lost") throw new TypeError("Failed to fetch");
     return new Response(JSON.stringify(reply.body), { status: reply.status });
   });
@@ -582,5 +587,86 @@ describe("New: one look", () => {
       expect(classes).toContain("bg-card");
       expect(classes).not.toContain("bg-background");
     }
+  });
+});
+
+const alert = () => screen.getByRole("alert").textContent;
+const retry = async (): Promise<void> => { click("Start"); await settle(); };
+
+describe("New: the retry order", () => {
+  it("looks for a session after saving the card", async () => {
+    const server = failing();
+    await openNew();
+    await fillAndStart("T", "long");
+    server.patch = () => { server.sessions = [link("p7")]; return ok(task("t1", "T")); };
+    server.writes.length = 0;
+    type("What to do", "short");
+    await retry();
+    expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1"]);
+    expect(screen.getByTestId("terminal").textContent).toBe("p7|T|true");
+  });
+
+  it("ignores a card read that is older than the last start", async () => {
+    const server = failing();
+    await openNew();
+    await fillAndStart("T", "long");
+    const release: (() => void)[] = [];
+    server.state = (body) => new Promise<Reply>((resolve) => { release.push(() => { resolve({ status: 200, body }); }); });
+    click("Recent");
+    click("New");
+    await ready();
+    expect(release.length).toBeGreaterThan(0);
+    server.state = ok;
+    type("What to do", "short");
+    await retry();
+    await act(async () => { for (const r of release) r(); });
+    await settle();
+    expect(valueOf("What to do")).toBe("short");
+  });
+
+  it.each([
+    ["read", (server: Server) => { server.state = () => refusal(500, "read_failed", "board unreadable"); }, "board unreadable"],
+    ["update", (server: Server) => { server.patch = () => refusal(400, "validation", "title too long"); }, "title too long"],
+  ] as const)("keeps the session warning when the %s is refused", async (_step, refuse, message) => {
+    const server = serve({ spawn: lost });
+    await openNew();
+    await fillAndStart("T", "x");
+    refuse(server);
+    type("What to do", "y");
+    await retry();
+    expect(alert()).toContain(message);
+    expect(alert()).toMatch(/session may still be starting/);
+    await reload();
+    expect(alert()).toMatch(/session may still be starting/);
+    type("What to do", "z");
+    await retry();
+    expect(alert()).toContain(message);
+    expect(alert()).toMatch(/session may still be starting/);
+  });
+
+  it("offers Start over to clear a lost create's warning", async () => {
+    serve({ create: lost });
+    await openNew();
+    await fillAndStart();
+    expect(screen.queryByRole("button", { name: "Open card" })).toBeNull();
+    click("Start over");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(valueOf("Title")).toBe("");
+    await reload();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers Start over for a lost create without a board", async () => {
+    const server = serve({ create: lost });
+    await openNew();
+    await fillAndStart();
+    server.boards = [];
+    cleanup();
+    window.history.replaceState(null, "");
+    app();
+    click("New");
+    await waitFor(() => { expect(screen.getByText("No boards")).toBeTruthy(); });
+    click("Start over");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

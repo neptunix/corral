@@ -28,6 +28,12 @@ async function readCard(boardId: string, taskId: string) {
   return state.tasks.find((t) => t.id === taskId);
 }
 
+async function requireCard(boardId: string, taskId: string) {
+  const card = await readCard(boardId, taskId);
+  if (card === undefined) throw new ApiError(GONE, "not_found");
+  return card;
+}
+
 export interface NewSession {
   readonly draft: NewForm;
   readonly busy: boolean;
@@ -52,6 +58,7 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   const draftRef = useRef(draft);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const starts = useRef(0);
   // A reload forgets the failure, not that a reply is owed.
   const [error, setError] = useState<string | null>(() => (draft.pending === null ? null : LOST[draft.pending]));
   const [started, setStarted] = useState<OpenSession | null>(null);
@@ -94,10 +101,11 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   const refreshCard = useCallback((): void => {
     const { boardId, createdTaskId } = draftRef.current;
     if (boardId === null || createdTaskId === null || busyRef.current) return;
+    const asked = starts.current;
     readCard(boardId, createdTaskId)
       .then((card) => {
         // A start or Start over since the request makes the reply stale.
-        if (card !== undefined && !busyRef.current && draftRef.current.createdTaskId === createdTaskId) adopt(card);
+        if (card !== undefined && asked === starts.current && draftRef.current.createdTaskId === createdTaskId) adopt(card);
       })
       .catch((err: unknown) => {
         console.warn("[corral] card read failed; the retry reads it again", err instanceof Error ? err.message : String(err));
@@ -118,6 +126,7 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   async function run(boardId: string, body: SpawnRequestBody): Promise<SessionLink> {
     if (busyRef.current) throw new Error("A start is already in flight.");
     busyRef.current = true;
+    starts.current += 1;
     setBusy(true);
     setError(null);
     setStarted(null);
@@ -133,8 +142,7 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
         save({ boardId, createdTaskId: taskId, saved: text, pending: null });
       } else {
         lost = LOST.card;
-        const card = await readCard(boardId, taskId);
-        if (card === undefined) throw new ApiError(GONE, "not_found");
+        let card = await requireCard(boardId, taskId);
         adopt(card);
         const text = written();
         const { saved } = draftRef.current;
@@ -145,6 +153,8 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
         if (Object.keys(patch).length > 0) {
           await api.tasks.update(boardId, taskId, patch);
           save({ saved: text });
+          // A session may have appeared while the card was being saved.
+          card = await requireCard(boardId, taskId);
         }
         const live = card.sessions.filter(isLiveLink).at(-1);
         if (live !== undefined) return live;
@@ -157,8 +167,10 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
       const refused = err instanceof ApiError && err.code !== null ? err : null;
       // Refusing a read or an update says nothing about an earlier spawn.
       if (refused !== null && lost !== LOST.card) save({ pending: null });
-      if (refused === null) setError(lost);
-      else setError(refused.code === "not_found" && draftRef.current.createdTaskId !== null ? GONE : refused.message);
+      const failure = refused === null ? lost
+        : refused.code === "not_found" && draftRef.current.createdTaskId !== null ? GONE : refused.message;
+      const owed = lost === LOST.card && draftRef.current.pending === "spawn";
+      setError(owed ? `${failure}\n${LOST.spawn}` : failure);
       release();
       if (mounted.current) drop("starting");
       throw err;

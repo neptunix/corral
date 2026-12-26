@@ -81,7 +81,7 @@ export function NewScreen({ data, session, viewed, covered, onPush }: Props): JS
             <p className="text-sm text-muted-foreground">{locked ? "The board of this card is gone." : "No boards"}</p>
           )}
           <Notices session={session} />
-          {locked && <button type="button" onClick={session.startOver} disabled={busy} className={SECONDARY}>Start over</button>}
+          {(locked || draft.pending !== null) && <button type="button" onClick={session.startOver} disabled={busy} className={SECONDARY}>Start over</button>}
           <button type="button" disabled className={START}>Start</button>
         </Footer>
       )}
@@ -177,10 +177,12 @@ function SpawnSection({ board, envs, session, options, onToggle, onPush }: Secti
           </p>
         )}
         <Notices session={session} />
-        {taskId !== null && (
+        {(taskId !== null || draft.pending !== null) && (
           <div className="flex gap-2">
-            <button type="button" disabled={busy} className={`flex-1 ${SECONDARY}`}
-                    onClick={() => { onPush({ kind: "card", boardId: board.id, taskId }); }}>Open card</button>
+            {taskId !== null && (
+              <button type="button" disabled={busy} className={`flex-1 ${SECONDARY}`}
+                      onClick={() => { onPush({ kind: "card", boardId: board.id, taskId }); }}>Open card</button>
+            )}
             <button type="button" disabled={busy} className={`flex-1 ${SECONDARY}`} onClick={session.startOver}>Start over</button>
           </div>
         )}
