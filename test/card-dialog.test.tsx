@@ -1,14 +1,29 @@
 // @vitest-environment jsdom
-import type { BoardFrame, EnrichedSessionLink, EnrichedTask } from "@shared/board-schema";
+import type { BoardFrame, BoardState, EnrichedSessionLink, EnrichedTask, SessionLink } from "@shared/board-schema";
+import { EMPTY_DIAGNOSTICS } from "@shared/diagnostics-schema";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Board } from "../web/src/components/Board";
 import { CardDialog } from "../web/src/components/CardDialog";
 import { RestoreSessionModal } from "../web/src/components/RestoreSessionModal";
 import { api } from "../web/src/lib/api";
 import { useCardActions } from "../web/src/lib/use-card-actions";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+beforeEach(() => {
+  // dnd-kit measures layout with it, and jsdom has none.
+  vi.stubGlobal("ResizeObserver", class {
+    observe(): void { /* not under test */ }
+    disconnect(): void { /* nothing observed */ }
+  });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((res) => { resolve = res; });
+  return { promise, resolve: (value: T) => { resolve(value); } };
+}
 
 const BOARD: BoardFrame = {
   id: "b1", label: "Board one",
@@ -26,6 +41,24 @@ const LINK: EnrichedSessionLink = {
     waitingFor: null, remoteControl: null, registryStatus: null,
   },
 };
+
+const SPAWNED: SessionLink & { idempotent: boolean } = {
+  env: "work-local", paneId: "w1:p9", tabId: "t9", tabLabel: "card-b", workspaceId: "w1",
+  workspaceLabel: "corral", name: "card-b", cwdSnapshot: "/repo/path", sessionId: null, idempotent: false,
+};
+
+const spawnReady = (): void => {
+  vi.spyOn(api.envs, "spawnTargets").mockResolvedValue({ spaces: [{ workspaceId: "w1", label: "space" }], repos: [] });
+};
+
+const moveToDone = (): void => { fireEvent.change(screen.getByDisplayValue("To do"), { target: { value: "cdone" } }); };
+
+async function launch(): Promise<void> {
+  fireEvent.click(screen.getByRole("tab", { name: "▶ Run Claude" }));
+  const run = screen.getByRole("button", { name: "Run Claude" });
+  await waitFor(() => { expect(run).toHaveProperty("disabled", false); });
+  fireEvent.click(run);
+}
 
 function makeTask(overrides: Partial<EnrichedTask> = {}): EnrichedTask {
   return {
@@ -77,6 +110,80 @@ describe("CardDialog — moving a card with a live session into a closed column"
     fireEvent.click(await screen.findByRole("button", { name: "Move only" }));
 
     await waitFor(() => { expect(onBusyChange).toHaveBeenLastCalledWith(true); });
+  });
+});
+
+describe("CardDialog — answering the question closes it", () => {
+  it.each(["Move only", "Move and close 1 session"])("closes with both flags down on %s", async (answer) => {
+    const task = makeTask({ sessions: [LINK] });
+    vi.spyOn(api.tasks, "update").mockResolvedValue({ ...task, sessions: [] });
+    const close = vi.spyOn(api.tasks, "close").mockResolvedValue({ ok: true });
+    const { onClose, onDirtyChange, onBusyChange } = renderDialog(task);
+    const atClose: unknown[] = [];
+    onClose.mockImplementation(() => { atClose.push(onDirtyChange.mock.lastCall?.[0] ?? false, onBusyChange.mock.lastCall?.[0] ?? false); });
+
+    moveToDone();
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: answer }));
+
+    await waitFor(() => { expect(onClose).toHaveBeenCalledTimes(1); });
+    expect(atClose).toEqual([false, false]);
+    expect(close).toHaveBeenCalledTimes(answer === "Move only" ? 0 : 1);
+  });
+
+  it("lets the board reopen the card when the launch finishes before the answer does", async () => {
+    const task = makeTask({ sessions: [LINK] });
+    const move = deferred<typeof task & { sessions: [] }>();
+    const spawned = deferred<typeof SPAWNED>();
+    vi.spyOn(api.tasks, "update").mockReturnValue(move.promise);
+    vi.spyOn(api.tasks, "spawn").mockReturnValue(spawned.promise);
+    spawnReady();
+    const boardState: BoardState = {
+      board: { ...BOARD, tasks: [task] }, tasks: [task], unassigned: [], attention: {}, accounts: [],
+      envs: { "work-local": { reachable: true } }, diagnostics: EMPTY_DIAGNOSTICS,
+    };
+    render(<Board boardState={boardState} boards={[boardState.board]} onOpenSession={vi.fn()}
+      onMarkOptimistic={vi.fn()} onClearOptimistic={vi.fn()} onBoardStateChange={vi.fn()}
+      pendingFixIssues={null} onFixIssuesConsumed={vi.fn()} />);
+
+    fireEvent.click(screen.getByTitle("Edit task"));
+    moveToDone();
+    await launch();
+    fireEvent.click(await screen.findByRole("button", { name: "Move only" }));
+    await act(async () => { spawned.resolve(SPAWNED); await Promise.resolve(); });
+    await act(async () => { move.resolve({ ...task, sessions: [] }); await Promise.resolve(); });
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+
+    fireEvent.click(screen.getByTitle("Edit task"));
+    expect(screen.getByText("Edit task", { selector: "h2" })).toBeTruthy();
+  });
+});
+
+describe("CardDialog — a status held for the question", () => {
+  async function failedLaunchWithMove() {
+    const task = makeTask({ sessions: [LINK] });
+    vi.spyOn(api.tasks, "update").mockResolvedValue({ ...task, sessions: [] });
+    vi.spyOn(api.tasks, "spawn").mockRejectedValue(new Error("spawn refused"));
+    spawnReady();
+    const spies = renderDialog(task);
+    moveToDone();
+    await launch();
+    await screen.findByText("spawn refused");
+    return spies;
+  }
+
+  it("is still unsaved after a failed launch and a cancelled move", async () => {
+    const { onDirtyChange } = await failedLaunchWithMove();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel the move" }));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it("is clean once the held move is written", async () => {
+    const { onDirtyChange, onClose } = await failedLaunchWithMove();
+    fireEvent.click(screen.getByRole("button", { name: "Move only" }));
+    await waitFor(() => { expect(screen.queryByText("Move to Done?")).toBeNull(); });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -164,6 +271,20 @@ describe("CardDialog — full screen", () => {
     const desktop = screen.getByRole("dialog").className;
     expect(desktop).not.toContain("dvh");
     expect(desktop).not.toContain("min-h-11");
+  });
+});
+
+describe("CardDialog — full screen with a keyboard up", () => {
+  const keyboard = { height: 430, offsetTop: 12, addEventListener: () => undefined, removeEventListener: () => undefined };
+
+  it("fits the visible area, and leaves the desktop dialog alone", () => {
+    vi.stubGlobal("visualViewport", keyboard);
+    renderDialog(makeTask(), { fullScreen: true });
+    expect(screen.getByRole("dialog").style.height).toBe("430px");
+    expect(screen.getByRole("dialog").style.top).toBe("12px");
+    cleanup();
+    renderDialog(makeTask());
+    expect(screen.getByRole("dialog").getAttribute("style")).toBeNull();
   });
 });
 

@@ -260,3 +260,27 @@ describe("card on a phone", () => {
     await waitFor(() => { expect(screen.queryByText("This card is no longer on this board.")).toBeNull(); });
   });
 });
+
+describe("closed-column move on a phone", () => {
+  it.each(["Move only", "Move and close 1 session"])("closes the card layer after %s", async (answer) => {
+    vi.spyOn(api.tasks, "update").mockResolvedValue({ ...soup(), sessions: [] });
+    const end = vi.spyOn(api.tasks, "close").mockResolvedValue({ ok: true });
+    const kitchen = boardFrame("b1", "Kitchen");
+    fakeBackend({ boards: [{ ...kitchen, columns: [...kitchen.columns, { id: "done", label: "Done", type: "closed" }] }] });
+    app();
+    await act(() => Promise.resolve());
+    show([card("b1", soup())]);
+    click("soup");
+    await screen.findByText("Edit task");
+
+    fireEvent.change(screen.getByDisplayValue("Todo"), { target: { value: "done" } });
+    click("Save");
+    fireEvent.click(await screen.findByRole("button", { name: answer }));
+
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await waitFor(() => { expect(window.history.state).toEqual(null); });
+    expect(screen.queryByText("Edit task")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Recent" })).toBeTruthy();
+    expect(end).toHaveBeenCalledTimes(answer === "Move only" ? 0 : 1);
+  });
+});

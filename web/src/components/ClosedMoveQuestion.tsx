@@ -8,9 +8,10 @@ interface Props {
   readonly touch?: boolean;
   readonly onBusyChange?: (busy: boolean) => void;
   readonly onDismissed?: () => void;
+  readonly onMoved?: (status: string) => void;
 }
 
-export function ClosedMoveQuestion({ actions, touch = false, onBusyChange, onDismissed }: Props): JSX.Element | null {
+export function ClosedMoveQuestion({ actions, touch = false, onBusyChange, onDismissed, onMoved }: Props): JSX.Element | null {
   const move = actions.pendingMove;
   if (move === null) return null;
   return (
@@ -18,7 +19,7 @@ export function ClosedMoveQuestion({ actions, touch = false, onBusyChange, onDis
       taskTitle={move.taskTitle}
       columnLabel={move.columnLabel}
       sessions={move.sessions}
-      onMove={actions.confirmMove}
+      onMove={async () => { await actions.confirmMove(); onMoved?.(move.status); }}
       onCloseOne={(s) => actions.closeSession(move.taskId, s.env, s.paneId, s.sessionId)}
       onDismiss={() => { actions.dismissMove(); onDismissed?.(); }}
       touch={touch}

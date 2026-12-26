@@ -71,13 +71,19 @@ export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMov
     }
   }
 
+  // The busy effect reports too late for a caller that guards dismissal.
+  function finish(): void {
+    onBusyChange?.(false);
+    onDismiss();
+  }
+
   async function run(closeSessions: boolean): Promise<void> {
     setBusy(true);
     setFailures([]);
     // The move goes first and a failed one stops here: closing the sessions of a card that never
     // moved is the one outcome nobody asked for.
     if (!await move()) { setBusy(false); return; }
-    if (!closeSessions) { setBusy(false); onDismiss(); return; }
+    if (!closeSessions) { setBusy(false); finish(); return; }
 
     const failed: { id: string; name: string; message: string }[] = [];
     const stillOpen: CardSessionOffer[] = [];
@@ -91,7 +97,7 @@ export function CloseCardSessionsModal({ taskTitle, columnLabel, sessions, onMov
       }
     }
     setBusy(false);
-    if (stillOpen.length === 0) { onDismiss(); return; }
+    if (stillOpen.length === 0) { finish(); return; }
     setRemaining(stillOpen);
     setFailures(failed);
   }

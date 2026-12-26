@@ -9,6 +9,8 @@ import { useHoldLayout } from "../lib/layout-hold";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 import type { LaunchMode, SpawnEnvOption } from "../lib/use-spawn-form";
 import { useSpawnForm } from "../lib/use-spawn-form";
+import { useVisualViewport } from "../lib/use-visual-viewport";
+import { overlayStyle } from "../lib/visual-viewport";
 
 interface Props {
   readonly task: EnrichedTask;
@@ -29,6 +31,10 @@ interface Props {
   readonly initialTab?: Tab | undefined;
   readonly extraPreset?: SpawnPreset | null | undefined;
   readonly fullScreen?: boolean;
+  // Asked right after `onSave`: true when the status was not written.
+  readonly isStatusHeld?: () => boolean;
+  // A held status that has since been written.
+  readonly movedTo?: string | null;
   // Full screen only; it takes over the top safe area.
   readonly header?: ReactNode;
   // True while closing would lose an edit.
@@ -51,7 +57,7 @@ export type Tab = "task" | "log" | "run";
 
 export function TaskEditModal({
   task, board, envs, onSave, onDelete, onSpawn, onOpenSession, boards, onMove, onClose,
-  initialTab, extraPreset, fullScreen = false, header, onDirtyChange, onBusyChange,
+  initialTab, extraPreset, fullScreen = false, isStatusHeld, movedTo = null, header, onDirtyChange, onBusyChange,
 }: Props): JSX.Element {
   useHoldLayout();
   const [tab, setTab] = useState<Tab>(initialTab ?? "task");
@@ -72,6 +78,7 @@ export function TaskEditModal({
   // What the server last accepted from this dialog; `opened` still drives the Save button.
   const [saved, setSaved] = useState(task);
   const descRef = useRef<HTMLTextAreaElement>(null);
+  const viewport = useVisualViewport(fullScreen);
 
   // Spawn state lives HERE, not inside the fields, for two reasons: the submit button renders in this
   // modal's footer (so Save and the spawn action can never sit side by side and be misclicked), and the
@@ -103,6 +110,10 @@ export function TaskEditModal({
     || status !== saved.status
     || priority !== saved.priority;
   const busy = saving || deleting || moving || spawn.spawning;
+
+  useEffect(() => {
+    if (movedTo !== null) setSaved((s) => ({ ...s, status: movedTo }));
+  }, [movedTo]);
 
   useEffect(() => {
     if (!unsaved) return;
@@ -151,7 +162,7 @@ export function TaskEditModal({
     try {
       const patch = { title: title.trim(), description, status, priority };
       await onSave(patch);
-      setSaved({ ...saved, ...patch });
+      setSaved({ ...saved, ...patch, status: isStatusHeld?.() === true ? saved.status : patch.status });
       return true;
     } catch (err) {
       setTaskError(err instanceof Error ? err.message : String(err));
@@ -206,6 +217,7 @@ export function TaskEditModal({
 
   return (
     <div className={fullScreen ? `${FULL_SCREEN} ${header === undefined ? "pt-[env(safe-area-inset-top)]" : ""}` : "fixed inset-0 bg-black/50 flex items-center justify-center z-50"} role="dialog" aria-modal="true"
+      style={overlayStyle(viewport)}
       onClick={() => { if (!fullScreen && !saving && !deleting && !spawn.spawning) onClose(); }}>
       <div className={fullScreen ? "w-full min-h-0 flex flex-col" : "bg-card border border-border rounded-lg w-[min(900px,92vw)] max-h-[85vh] flex flex-col"} onClick={(e) => { e.stopPropagation(); }}>
         {header}

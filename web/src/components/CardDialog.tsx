@@ -40,6 +40,9 @@ export function CardDialog({
   // Edits are measured against the card as opened, not as the board has it now.
   const [opened] = useState(task);
   const [editorClosed, setEditorClosed] = useState(false);
+  // The question answers after awaits, through a callback from an earlier render.
+  const editorClosedRef = useRef(false);
+  const [movedTo, setMovedTo] = useState<string | null>(null);
 
   const busyRef = useRef({ editor: false, question: false });
   const reportBusy = useCallback((from: "editor" | "question", busy: boolean): void => {
@@ -70,7 +73,13 @@ export function CardDialog({
             await api.tasks.move(board.id, opened.id, toBoardId);
             onChanged();
           }}
-          onClose={() => { if (actions.hasPendingMove()) setEditorClosed(true); else onClose(); }}
+          onClose={() => {
+            if (!actions.hasPendingMove()) { onClose(); return; }
+            editorClosedRef.current = true;
+            setEditorClosed(true);
+          }}
+          isStatusHeld={actions.hasPendingMove}
+          movedTo={movedTo}
           initialTab={initialTab}
           extraPreset={extraPreset}
           fullScreen={fullScreen}
@@ -83,7 +92,8 @@ export function CardDialog({
         actions={actions}
         touch={fullScreen}
         onBusyChange={questionBusy}
-        onDismissed={() => { if (editorClosed) onClose(); }}
+        onMoved={setMovedTo}
+        onDismissed={() => { if (editorClosedRef.current) onClose(); }}
       />
     </>
   );
