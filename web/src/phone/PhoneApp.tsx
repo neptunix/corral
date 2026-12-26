@@ -1,0 +1,78 @@
+import { computeRollup, emptyDiagnostics } from "@shared/diagnostics-schema";
+import { isWaiting } from "@shared/session-state";
+import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+
+import { BottomBar } from "./BottomBar";
+import { PhoneHeader, StreamNotice } from "./PhoneHeader";
+import { PhoneLayers } from "./PhoneLayers";
+import { BoardScreen, NewScreen, RecentScreen } from "./screens";
+import { usePhoneData } from "./use-phone-data";
+import { usePhoneNav, type Layer, type PhoneScreen } from "./use-phone-nav";
+import { FinishedKeysContext } from "../components/AttentionMarks";
+import { countStates, documentTitle, finishedKeys } from "../lib/attention";
+import { badgeCount, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
+
+/** The open session's board, else the open card's, else the shown one. */
+function streamBoard(layers: readonly Layer[], shown: string | null): string | null {
+  const top = [...layers].reverse();
+  const session = top.find((l) => l.kind === "session");
+  const card = top.find((l) => l.kind === "card");
+  return session?.session.boardId ?? card?.boardId ?? shown;
+}
+
+export function PhoneApp(): JSX.Element {
+  const nav = usePhoneNav();
+  const [firstBoardId, setFirstBoardId] = useState<string | null>(null);
+  const shownBoard = nav.screen === "board" ? firstBoardId : null;
+  const data = usePhoneData(streamBoard(nav.layers, shownBoard));
+  const first = data.boards[0]?.id ?? null;
+  if (first !== firstBoardId) setFirstBoardId(first);
+
+  const [held, setHeld] = useState(emptyDiagnostics);
+  const incoming = data.global?.diagnostics ?? null;
+  useEffect(() => { setHeld((cur) => pickSnapshot(cur, incoming)); }, [incoming]);
+  const problems = badgeCount(computeRollup(renderedChecks(held, data.streamDown)));
+
+  const attention = useMemo(() => data.global?.attention ?? {}, [data.global]);
+  const finished = useMemo(() => finishedKeys(attention), [attention]);
+  const blocked = countStates(Object.values(attention)).blocked;
+  useEffect(() => { document.title = documentTitle(blocked); }, [blocked]);
+
+  const unassignedWaiting = (data.global?.unassigned ?? []).filter(isWaiting).length;
+  const waiting = Object.values(data.waitingByBoard).reduce((a, b) => a + b, 0);
+
+  const scrollRef = useRef<HTMLElement>(null);
+  const lastScrolled = useRef<Element | null>(null);
+  const select = (screen: PhoneScreen): void => {
+    if (screen !== "recent" || nav.screen !== "recent") { nav.go(screen); return; }
+    const cards = [...scrollRef.current?.querySelectorAll('[data-waiting="true"]') ?? []];
+    const next = cards[(lastScrolled.current === null ? 0 : cards.indexOf(lastScrolled.current) + 1) % cards.length];
+    if (next === undefined) return;
+    lastScrolled.current = next;
+    next.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  const boardLabel = data.boards.find((b) => b.id === shownBoard)?.label ?? "Board";
+  const title = { recent: "Recent", board: boardLabel, new: "New session" }[nav.screen];
+
+  return (
+    <FinishedKeysContext.Provider value={finished}>
+      <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background px-[env(safe-area-inset-left)] text-foreground">
+        <PhoneHeader title={title} more={{
+          waiting: unassignedWaiting > 0,
+          problems: problems > 0,
+          onOpen: () => { nav.push({ kind: "more" }); },
+        }} />
+        <StreamNotice streamDown={data.streamDown} />
+        <main ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+          {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} />
+            : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} />
+              : <NewScreen />}
+        </main>
+        <BottomBar screen={nav.screen} waiting={waiting} onSelect={select} />
+        <PhoneLayers nav={nav} data={data} waiting={unassignedWaiting} problems={problems}
+                     diagnostics={held} onDiagnostics={setHeld} />
+      </div>
+    </FinishedKeysContext.Provider>
+  );
+}

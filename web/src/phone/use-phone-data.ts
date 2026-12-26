@@ -1,0 +1,134 @@
+import {
+  BoardStateSchema, StreamFrameSchema,
+  type BoardFrame, type BoardState, type GlobalState, type RecentCard,
+} from "@shared/board-schema";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { api } from "../lib/api";
+import { useEventSource } from "../useEventSource";
+
+export interface PhoneData {
+  readonly boards: readonly BoardFrame[];
+  readonly boardsLoaded: boolean;
+  readonly boardsError: string | null;
+  readonly recent: readonly RecentCard[] | null;
+  readonly boardState: BoardState | null;
+  readonly waitingByBoard: Readonly<Record<string, number>>;
+  readonly global: GlobalState | null;
+  /** The shown data predates the current stream, or the stream is down. */
+  readonly stale: boolean;
+  readonly streamDown: boolean;
+  readonly refresh: () => void;
+}
+
+interface Stamp {
+  readonly seq: number; // a REST reply carries the seq of its request, so it loses to any later frame
+  readonly epoch: number;
+}
+
+interface Slot<T> extends Stamp {
+  readonly value: T;
+}
+
+interface Cache {
+  readonly global: Slot<GlobalState> | null;
+  readonly waiting: Slot<Record<string, number>> | null;
+  readonly recent: Slot<readonly RecentCard[]> | null;
+  readonly boards: Readonly<Record<string, Slot<BoardState | null>>>;
+}
+
+const EMPTY: Cache = { global: null, waiting: null, recent: null, boards: {} };
+const NO_COUNTS: Readonly<Record<string, number>> = {};
+
+function newer<T>(held: Slot<T> | null, value: T, stamp: Stamp): Slot<T> {
+  return held !== null && held.seq > stamp.seq ? held : { ...stamp, value };
+}
+
+function withBoard(cache: Cache, id: string, value: BoardState | null, stamp: Stamp): Cache {
+  return { ...cache, boards: { ...cache.boards, [id]: newer(cache.boards[id] ?? null, value, stamp) } };
+}
+
+function absorb(cache: Cache, data: GlobalState | BoardState, stamp: Stamp): Cache {
+  const next: Cache = {
+    ...cache,
+    global: newer(cache.global, data, stamp),
+    waiting: data.waitingByBoard === undefined ? cache.waiting : newer(cache.waiting, data.waitingByBoard, stamp),
+    recent: data.recent === undefined ? cache.recent : newer(cache.recent, data.recent, stamp),
+  };
+  return "board" in data ? withBoard(next, data.board.id, data, stamp) : next;
+}
+
+const warnSeed = (err: unknown): void => {
+  console.warn("[corral] seed fetch failed; this screen now depends on SSE alone", err);
+};
+
+export function usePhoneData(boardId: string | null): PhoneData {
+  const url = boardId === null ? "/api/stream?view=recent" : `/api/stream?view=recent&board=${boardId}`;
+  const { frame, streamDown } = useEventSource(url, StreamFrameSchema);
+  const [current, setCurrent] = useState({ url, epoch: 0 });
+  if (current.url !== url) setCurrent({ url, epoch: current.epoch + 1 });
+  const epochRef = useRef(current.epoch);
+  epochRef.current = current.epoch;
+  const boardRef = useRef(boardId);
+  boardRef.current = boardId;
+  const seq = useRef(0);
+  const stamp = useCallback((): Stamp => ({ seq: ++seq.current, epoch: epochRef.current }), []);
+
+  const [cache, setCache] = useState<Cache>(EMPTY);
+  const [boards, setBoards] = useState<readonly BoardFrame[]>([]);
+  const [boardsLoaded, setBoardsLoaded] = useState(false);
+  const [boardsError, setBoardsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (frame === null) return;
+    const at = stamp();
+    const asked = boardRef.current;
+    setCache((c) => {
+      const next = absorb(c, frame, at);
+      // A board-less frame on a board stream means the board no longer exists.
+      return asked !== null && !("board" in frame) && frame.recent === undefined ? withBoard(next, asked, null, at) : next;
+    });
+  }, [frame, stamp]);
+
+  const loadBoards = useCallback((): void => {
+    setBoardsError(null);
+    api.boards.list()
+      .then(setBoards)
+      .catch((err: unknown) => { setBoardsError(err instanceof Error ? err.message : String(err)); })
+      .finally(() => { setBoardsLoaded(true); });
+  }, []);
+
+  const seedRecent = useCallback((): void => {
+    const at = stamp();
+    api.recentState().then((s) => { setCache((c) => absorb(c, s, at)); }).catch(warnSeed);
+  }, [stamp]);
+
+  const seedBoard = useCallback((id: string): void => {
+    const at = stamp();
+    api.state(id)
+      .then((s) => { const parsed = BoardStateSchema.parse(s); setCache((c) => absorb(c, parsed, at)); })
+      .catch(warnSeed);
+  }, [stamp]);
+
+  useEffect(() => { loadBoards(); seedRecent(); }, [loadBoards, seedRecent]);
+  useEffect(() => { if (boardId !== null) seedBoard(boardId); }, [boardId, seedBoard]);
+
+  const refresh = useCallback((): void => {
+    loadBoards();
+    seedRecent();
+    if (boardRef.current !== null) seedBoard(boardRef.current);
+  }, [loadBoards, seedRecent, seedBoard]);
+
+  const boardSlot = boardId === null ? null : cache.boards[boardId] ?? null;
+  const shown = boardId === null ? cache.recent : boardSlot;
+  return {
+    boards, boardsLoaded, boardsError,
+    recent: cache.recent?.value ?? null,
+    boardState: boardSlot?.value ?? null,
+    waitingByBoard: cache.waiting?.value ?? NO_COUNTS,
+    global: cache.global?.value ?? null,
+    stale: streamDown || (shown !== null && shown.epoch < current.epoch),
+    streamDown,
+    refresh,
+  };
+}
