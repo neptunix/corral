@@ -16,23 +16,26 @@ describe("UI safety — recap never reaches dangerouslySetInnerHTML", () => {
 describe("UI safety — SessionModal clipboard (SEC-5)", () => {
   const modalSrc = (): string =>
     readFileSync(new URL("../web/src/components/SessionModal.tsx", import.meta.url).pathname, "utf8");
+  const terminalSrc = (): string => [
+    "components/SessionModal.tsx", "lib/use-session-terminal.ts", "lib/terminal-setup.ts", "lib/terminal-input.ts",
+  ].map((rel) => readFileSync(new URL(`../web/src/${rel}`, import.meta.url).pathname, "utf8")).join("\n");
 
   it("no xterm clipboard addon — OSC 52 must stay inert", () => {
-    expect(modalSrc()).not.toMatch(/addon-clipboard|ClipboardAddon/);
+    expect(terminalSrc()).not.toMatch(/addon-clipboard|ClipboardAddon/);
   });
   it("no web-links addon — OSC 8 must stay inert", () => {
-    expect(modalSrc()).not.toMatch(/addon-web-links|WebLinksAddon/);
+    expect(terminalSrc()).not.toMatch(/addon-web-links|WebLinksAddon/);
   });
   it("output→input write-back paths stay disabled (SEC-5 constructor invariants)", () => {
-    expect(modalSrc()).toContain("allowProposedApi: false");
-    expect(modalSrc()).toContain("windowOptions: {}");
+    expect(terminalSrc()).toContain("allowProposedApi: false");
+    expect(terminalSrc()).toContain("windowOptions: {}");
   });
   it("⌥+drag escape hatch configured for mouse-reporting TUIs", () => {
-    expect(modalSrc()).toContain("macOptionClickForcesSelection: true");
+    expect(terminalSrc()).toContain("macOptionClickForcesSelection: true");
   });
   it("copy-on-select guards the empty selection — a clear must not wipe the clipboard", () => {
-    expect(modalSrc()).toContain("onSelectionChange");
-    expect(modalSrc()).toMatch(/s\.length > 0/);
+    expect(terminalSrc()).toContain("onSelectionChange");
+    expect(terminalSrc()).toMatch(/s\.length > 0/);
   });
 
   // The Remote Control badge is READ-ONLY. RC is turned on at launch and corral never changes it at
@@ -63,7 +66,7 @@ describe("UI safety — SessionModal clipboard (SEC-5)", () => {
 
 describe("UI safety — SessionModal auto-close policy", () => {
   it("auto-closes only on code 1000 — failure codes must keep the modal open", () => {
-    const src = readFileSync(new URL("../web/src/components/SessionModal.tsx", import.meta.url).pathname, "utf8");
+    const src = readFileSync(new URL("../web/src/lib/use-session-terminal.ts", import.meta.url).pathname, "utf8");
     expect(src).toContain("closeInfo?.code !== 1000");
   });
 });
