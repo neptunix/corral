@@ -204,6 +204,8 @@ describe("GatewayPanel", () => {
     fireEvent.click(button("Archive Morning check"));
     expect(screen.getByText("Stop and archive?")).toBeTruthy();
     expect(document.activeElement).toBe(button("Cancel"));
+    // the hidden stand-in keeps the title link from widening under a double tap
+    expect(screen.getByText("Archive", { selector: "span" }).className).toContain("invisible");
     fireEvent.click(button("Cancel"));
     expect(screen.queryByText("Stop and archive?")).toBe(null);
     expect(document.activeElement).toBe(button("Archive Morning check"));

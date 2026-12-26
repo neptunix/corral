@@ -28,12 +28,12 @@ interface Props {
 
 function Header({ status, pending, onToggle, onClose }: Pick<Props, "status" | "pending" | "onToggle" | "onClose">): JSX.Element {
   return (
-    // The ::before targets reach past the rows; conversation rows are positioned, so they stay on top.
-    <div className="px-3 py-2.5 flex flex-col gap-1.5 border-b border-border">
+    // The ::before targets reach past the rows; whatever they must not cover is positioned.
+    <div className="px-3 py-2.5 flex flex-col gap-2.5 border-b border-border">
       <div className="flex items-center h-5">
         <span className="text-foreground text-sm font-semibold">Phone gateway</span>
         <button type="button" onClick={onClose} title="Collapse"
-                className={`relative ml-auto rounded-sm text-muted-foreground hover:text-foreground text-sm before:content-[''] before:absolute before:-top-2.5 before:-right-3 before:w-11 before:h-11 ${FOCUS}`}>⇥</button>
+                className={`relative z-10 ml-auto rounded-sm text-muted-foreground hover:text-foreground text-sm before:content-[''] before:absolute before:-top-2.5 before:-right-3 before:w-11 before:h-11 ${FOCUS}`}>⇥</button>
       </div>
       <div className="flex items-center h-4">
         {status !== null && (
@@ -49,7 +49,7 @@ function Header({ status, pending, onToggle, onClose }: Pick<Props, "status" | "
         )}
         {status?.enabled === true && (
           <button type="button" disabled={pending !== null} onClick={() => { onToggle({ enabled: false }); }}
-                  className={`relative ml-auto rounded-sm text-xs text-primary hover:underline disabled:text-muted-foreground before:content-[''] before:absolute before:-top-0.5 before:right-0 before:w-full before:min-w-11 before:h-11 ${FOCUS}`}>
+                  className={`relative ml-auto rounded-sm text-xs text-primary hover:underline disabled:text-muted-foreground before:content-[''] before:absolute before:top-1 before:right-0 before:w-full before:min-w-11 before:h-11 ${FOCUS}`}>
             {pending === "off" ? "Turning off…" : "Turn off"}
           </button>
         )}
@@ -165,17 +165,12 @@ function Footer({ status, pending, onName }: Pick<Props, "pending" | "onName"> &
         <span className="w-20 shrink-0 text-muted-foreground">Environment</span>
         <span className="min-w-0 text-foreground wrap-anywhere">{envs.find((e) => e.id === env)?.label ?? env}</span>
       </div>
-      <div className="group">
-        <label className="flex items-center gap-2 min-h-11">
-          <span className="w-20 shrink-0 text-muted-foreground">Name</span>
-          <NameInput name={name} disabled={pending !== null} onName={onName}
-                     className={`-ml-2 h-7 flex-1 min-w-0 rounded-md border border-transparent bg-transparent px-[7px] text-xs text-foreground hover:border-border focus:border-border disabled:opacity-50 ${FOCUS}`} />
-        </label>
-        <p className="pl-[88px] text-muted-foreground hidden group-focus-within:block">
-          Starts the title of new conversations.
-        </p>
-      </div>
-      <p className="mt-2 text-muted-foreground">Keep this computer awake: the phone cannot reach it asleep.</p>
+      <label className="flex items-center gap-2 min-h-11">
+        <span className="w-20 shrink-0 text-muted-foreground">Name</span>
+        <NameInput name={name} disabled={pending !== null} onName={onName}
+                   className={`-ml-2 h-7 flex-1 min-w-0 rounded-md border border-transparent bg-transparent px-[7px] text-xs text-foreground hover:border-border focus:border-border disabled:opacity-50 ${FOCUS}`} />
+      </label>
+      <p className="text-muted-foreground">Keep this computer awake: the phone cannot reach it asleep.</p>
     </div>
   );
 }
@@ -187,7 +182,7 @@ export function GatewayPanel({
     <aside id="gateway-panel" className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <Header status={status} pending={pending} onToggle={onToggle} onClose={onClose} />
       {error !== null && (
-        <p role="alert" className="px-3 py-2 border-b border-border text-xs text-destructive wrap-anywhere">{error}</p>
+        <p role="alert" className="relative px-3 py-2 border-b border-border text-xs text-destructive wrap-anywhere">{error}</p>
       )}
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
         {status === null && error === null && <p className={LABEL}>Loading…</p>}

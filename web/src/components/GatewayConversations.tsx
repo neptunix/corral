@@ -10,7 +10,7 @@ function Row({ conversation, disabled, onEnd }: {
   readonly disabled: boolean;
   readonly onEnd: (sessionId: string) => void;
 }): JSX.Element {
-  const [confirm, setConfirm] = useState<"untouched" | "asking" | "cancelled">("untouched");
+  const [confirm, setConfirm] = useState<"untouched" | "asking" | "answered">("untouched");
   const { sessionId, title, busy, url } = conversation;
   return (
     <li className="relative flex flex-wrap items-start gap-x-2 border-b border-border last:border-b-0">
@@ -25,23 +25,25 @@ function Row({ conversation, disabled, onEnd }: {
           {title}<span aria-hidden className="text-muted-foreground"> ↗</span>
         </a>
       )}
+      {/* keeps the title link from widening under a double tap */}
+      {confirm === "asking" && <span aria-hidden className="invisible shrink-0 min-w-11 text-xs">Archive</span>}
       {confirm === "asking" ? (
         <div role="group" aria-label="Stop and archive?" className="basis-full flex items-center gap-2 pl-4">
           <span className="mr-auto text-xs text-foreground">Stop and archive?</span>
           <button type="button" disabled={disabled} className={`${ACTION} text-destructive`}
                   onClick={() => {
-                    setConfirm("untouched");
+                    setConfirm("answered");
                     onEnd(sessionId);
                   }}>
             Archive
           </button>
           <button type="button" autoFocus className={`${ACTION} text-right text-muted-foreground hover:text-foreground`}
-                  onClick={() => { setConfirm("cancelled"); }}>
+                  onClick={() => { setConfirm("answered"); }}>
             Cancel
           </button>
         </div>
       ) : (
-        <button type="button" disabled={disabled} autoFocus={confirm === "cancelled"} aria-label={`Archive ${title}`}
+        <button type="button" autoFocus={confirm === "answered"} aria-label={`Archive ${title}`}
                 className={`${ACTION} text-right text-muted-foreground hover:text-foreground`}
                 onClick={() => { setConfirm("asking"); }}>
           Archive

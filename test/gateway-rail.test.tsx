@@ -88,6 +88,19 @@ describe("SideRail gateway", () => {
     expect(turnOff()).toHaveProperty("disabled", true);
   });
 
+  it("returns the focus to the row when the server refuses to archive", async () => {
+    vi.spyOn(api.gateway, "get").mockResolvedValue(status());
+    vi.spyOn(api.gateway, "end").mockRejectedValue(new ApiError("no such conversation", "not_found"));
+    render(rail());
+    fireEvent.click(button());
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Archive Morning check" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await flush();
+    expect(screen.getByRole("alert").textContent).toBe("no such conversation");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Archive Morning check" }));
+  });
+
   it("shows the server's message when an action is refused", async () => {
     vi.spyOn(api.gateway, "get").mockResolvedValue(status());
     const configure = vi.spyOn(api.gateway, "configure")
@@ -126,7 +139,8 @@ describe("SideRail gateway", () => {
     fireEvent.change(nameField(), { target: { value: "laptop" } });
     fireEvent.blur(nameField());
     expect(turnOff()).toHaveProperty("disabled", false);
-    expect(screen.getByRole("button", { name: "Archive Morning check" })).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("button", { name: "Archive Morning check" }));
+    expect(screen.getByRole("button", { name: "Archive" })).toHaveProperty("disabled", false);
     fireEvent.click(turnOff());
     await act(async () => { done[0]?.(status()); await Promise.resolve(); });
     await flush();
