@@ -163,6 +163,19 @@ describe("GatewayPanel", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  it("draws idle and off as a hollow ring, busy as a solid dot", () => {
+    const dot = (text: string): string => screen.getByText(text).previousElementSibling?.className ?? "";
+    const { rerender } = render(panel({ status: status({ conversations: [
+      conversation(), conversation({ sessionId: "s2", busy: true }),
+    ] }) }));
+    expect(dot("idle")).toContain("border-muted-foreground");
+    expect(dot("idle")).not.toContain("bg-");
+    expect(dot("busy")).toContain("bg-primary");
+    rerender(panel({ status: status(OFF) }));
+    expect(dot("Off")).toContain("border-muted-foreground");
+    expect(dot("Off")).not.toContain("bg-");
+  });
+
   it("lists busy conversations first and unused ones last", () => {
     render(panel({ status: status({ conversations: [
       conversation({ sessionId: "s1", title: "New conversation" }),

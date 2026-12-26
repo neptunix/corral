@@ -28,16 +28,16 @@ interface Props {
 
 function Header({ status, pending, onToggle, onClose }: Pick<Props, "status" | "pending" | "onToggle" | "onClose">): JSX.Element {
   return (
-    // Two 44 px rows: "Collapse" and "Turn off" are stacked, so their targets must not overlap.
-    <div className="px-3 border-b border-border">
-      <div className="flex items-end h-11">
-        <span className="pb-1 text-foreground text-sm font-semibold">Phone gateway</span>
+    // The ::before targets reach past the rows; conversation rows are positioned, so they stay on top.
+    <div className="px-3 py-2.5 flex flex-col gap-1.5 border-b border-border">
+      <div className="flex items-center h-5">
+        <span className="text-foreground text-sm font-semibold">Phone gateway</span>
         <button type="button" onClick={onClose} title="Collapse"
-                className={`ml-auto -mr-3 pr-3 pb-1 w-11 h-11 flex items-end justify-end rounded-sm text-muted-foreground hover:text-foreground text-sm ${FOCUS}`}>⇥</button>
+                className={`relative ml-auto rounded-sm text-muted-foreground hover:text-foreground text-sm before:content-[''] before:absolute before:-top-2.5 before:-right-3 before:w-11 before:h-11 ${FOCUS}`}>⇥</button>
       </div>
-      <div className="flex items-start h-11">
+      <div className="flex items-center h-4">
         {status !== null && (
-          <span className="pt-1 flex items-center gap-2 text-xs text-foreground">
+          <span className="flex items-center gap-2 text-xs text-foreground">
             <span aria-hidden className={`w-2 h-2 shrink-0 rounded-full ${PHASE_DOT[status.phase]}`} />
             <span>{PHASE_WORD[status.phase]}</span>
             {status.phase === "running" && (
@@ -49,7 +49,7 @@ function Header({ status, pending, onToggle, onClose }: Pick<Props, "status" | "
         )}
         {status?.enabled === true && (
           <button type="button" disabled={pending !== null} onClick={() => { onToggle({ enabled: false }); }}
-                  className={`ml-auto pt-1 min-w-11 h-11 flex items-start justify-end rounded-sm text-xs text-primary hover:underline disabled:text-muted-foreground ${FOCUS}`}>
+                  className={`relative ml-auto rounded-sm text-xs text-primary hover:underline disabled:text-muted-foreground before:content-[''] before:absolute before:-top-0.5 before:right-0 before:w-full before:min-w-11 before:h-11 ${FOCUS}`}>
             {pending === "off" ? "Turning off…" : "Turn off"}
           </button>
         )}
@@ -171,8 +171,7 @@ function Footer({ status, pending, onName }: Pick<Props, "pending" | "onName"> &
           <NameInput name={name} disabled={pending !== null} onName={onName}
                      className={`-ml-2 h-7 flex-1 min-w-0 rounded-md border border-transparent bg-transparent px-[7px] text-xs text-foreground hover:border-border focus:border-border disabled:opacity-50 ${FOCUS}`} />
         </label>
-        {/* invisible, not removed: a layout shift on blur would lose the tap that caused it */}
-        <p className="-mt-2 pl-[88px] text-muted-foreground invisible group-focus-within:visible">
+        <p className="pl-[88px] text-muted-foreground hidden group-focus-within:block">
           Starts the title of new conversations.
         </p>
       </div>

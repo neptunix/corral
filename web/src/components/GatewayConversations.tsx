@@ -1,7 +1,7 @@
 import type { GatewayConversation } from "@shared/gateway-schema";
 import { useState, type JSX } from "react";
 
-import { FOCUS, sortConversations } from "../lib/gateway-view";
+import { FOCUS, HOLLOW_DOT, sortConversations } from "../lib/gateway-view";
 
 const ACTION = `shrink-0 min-w-11 min-h-11 text-xs hover:underline disabled:opacity-50 rounded-sm ${FOCUS}`;
 
@@ -15,7 +15,7 @@ function Row({ conversation, disabled, onEnd }: {
   return (
     <li className="relative flex flex-wrap items-start gap-x-2 border-b border-border last:border-b-0">
       <span aria-hidden className={`mt-[18px] w-2 h-2 shrink-0 rounded-full ${
-        busy ? "bg-primary animate-pulse motion-reduce:animate-none" : "bg-muted-foreground"}`} />
+        busy ? "bg-primary animate-pulse motion-reduce:animate-none" : HOLLOW_DOT}`} />
       <span className="sr-only">{busy ? "busy" : "idle"}</span>
       {url === null ? (
         <span className="flex-1 min-w-0 py-3 text-sm text-foreground wrap-anywhere">{title}</span>

@@ -4,8 +4,10 @@ export const PHASE_WORD: Record<GatewayPhase, string> = {
   off: "Off", starting: "Starting…", waiting: "Needs one answer", running: "Running", not_working: "Not working",
 };
 
+export const HOLLOW_DOT = "border-[1.5px] border-muted-foreground";
+
 export const PHASE_DOT: Record<GatewayPhase, string> = {
-  off: "bg-muted-foreground",
+  off: HOLLOW_DOT,
   starting: "bg-muted-foreground animate-pulse motion-reduce:animate-none",
   waiting: "bg-warning",
   running: "bg-success",
