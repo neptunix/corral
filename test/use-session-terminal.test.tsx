@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { JSX } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SessionModal } from "../web/src/components/SessionModal";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
-import { RECONNECT_BASE_MS, RECONNECT_MAX_MS, RESUME_PROBE_MS } from "../web/src/lib/attach";
+import { ATTACH_LIVE_AFTER_MS, ATTACH_RETRY_DELAY_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, RESUME_PROBE_MS } from "../web/src/lib/attach";
 import { useSessionTerminal } from "../web/src/lib/use-session-terminal";
 
 const xterm = vi.hoisted(() => ({
@@ -193,6 +194,17 @@ describe("useSessionTerminal phase", () => {
     expect(h.t.phase).toBe("live");
   });
 
+  it("does not stay checking when a boot retry replaces the probed socket", () => {
+    const h = mount({ awaitAgent: true });
+    open();
+    wake();
+    drop(4001);
+    tick(ATTACH_RETRY_DELAY_MS);
+    open();
+    tick(ATTACH_LIVE_AFTER_MS);
+    expect(h.t.phase).toBe("live");
+  });
+
   it("carries the header's texts in notice", () => {
     const h = mount({ awaitAgent: true });
     expect([h.t.phase, h.t.notice]).toEqual(["starting", "starting session…"]);
@@ -235,6 +247,38 @@ describe("useSessionTerminal send", () => {
     const h = mount({ awaitAgent: true });
     open();
     expect(h.t.send(new Uint8Array([97]))).toBe(false);
+  });
+});
+
+describe("a socket that closes during the wake probe", () => {
+  it("is not live, though the phase is still checking", () => {
+    const h = mount();
+    open();
+    expect(h.t.isLive()).toBe(true);
+    tick(RECONNECT_BASE_MS * 2);
+    wake();
+    drop();
+    expect(h.t.phase).toBe("checking");
+    expect(h.t.isLive()).toBe(false);
+  });
+
+  it("refuses a drop in SessionModal", () => {
+    render(
+      <ThemeProvider>
+        <SessionModal
+          env="work-local" envLabel="work-local" paneId="w1:p1" canAttachFiles status="idle"
+          claudeStatus={null} waitingFor={null} remoteControl={null} registryStatus={null}
+          onClose={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    open();
+    tick(RECONNECT_BASE_MS * 2);
+    wake();
+    drop();
+    fireEvent.drop(xtermRoot(), { dataTransfer: { types: ["Files"], files: [new File(["a"], "a.txt")] } });
+    expect(screen.getByText(/session is not live/)).toBeTruthy();
+    expect(screen.queryByText(/reconnecting/)).toBeNull();
   });
 });
 

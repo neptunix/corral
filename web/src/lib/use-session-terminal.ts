@@ -35,8 +35,10 @@ interface SessionTerminal {
   readonly frameRef: RefObject<HTMLDivElement>;
   readonly phase: TerminalPhase;
   readonly notice: string | null;
-  /** False when the session is not live or the socket is not open. */
+  /** Phase `live` can precede the first handshake, so trust this result: false means nothing was written. */
   readonly send: (bytes: Uint8Array) => boolean;
+  /** Cleared the moment the socket closes, which `phase` can trail during a wake probe. */
+  readonly isLive: () => boolean;
   readonly focus: () => void;
   readonly blur: () => void;
   readonly applicationCursorKeys: () => boolean;
@@ -70,7 +72,10 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
   const resolvedRef = useRef<"light" | "dark">(resolved);
   resolvedRef.current = resolved;
   const termRef = useRef<Terminal | null>(null);
-  // Bridges callers outside the terminal effect to its `live` flag and WebSocket.
+  // Drop-to-attach state. `liveRef`/`sendInputRef` bridge the drop handlers (outside the terminal
+  // effect) to the effect-owned `live` flag and WebSocket, so a drop only uploads/injects on a live
+  // session and never writes to a closed socket.
+  const liveRef = useRef(false);
   const sendInputRef = useRef<((bytes: Uint8Array) => boolean) | null>(null);
   const [checking, setChecking] = useState(false);
   // Read through refs so that changing one never reconnects a live session.
@@ -136,6 +141,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
     // `everLiveRef` exempts a RECONNECT: output has already flowed, so re-buffering it (and dropping
     // keystrokes for ATTACH_LIVE_AFTER_MS) on a session the operator has been using is just a stall.
     let live = !awaitAgent || everLiveRef.current;
+    liveRef.current = live;
     const buffered: (string | Uint8Array)[] = [];
     let liveTimer: ReturnType<typeof setTimeout> | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -169,6 +175,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
     function goLive(): void {
       if (live) return;
       live = true;
+      liveRef.current = true;
       everLiveRef.current = true;
       setStarting(false);
       for (const d of buffered) term.write(d);
@@ -215,6 +222,11 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
     };
     ws.onclose = (e: CloseEvent) => {
       if (disposed) return;
+      // A closed socket is no longer live: clear the ref the drop handler reads so a drop in the
+      // window after close (modal lingers on a failure banner or the ~1s auto-dismiss) is refused
+      // BEFORE it uploads — otherwise it writes an orphan temp file whose path can never be injected.
+      // Only the ref is cleared, not the effect-local `live`, which shouldRetryAttach below still reads.
+      liveRef.current = false;
       if (liveTimer !== undefined) clearTimeout(liveTimer);
       if (stableTimer !== undefined) clearTimeout(stableTimer); // died before it counted as working
       // Recorded BEFORE the boot-race branch, so a tab switch during that 1.2 s wait sees a 4001 and
@@ -348,7 +360,9 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
       ws.close();
       term.dispose();
       termRef.current = null;
+      liveRef.current = false;
       sendInputRef.current = null;
+      setChecking(false); // the probe timer was just cancelled
     };
   }, [env, paneId, attempt, awaitAgent, bindRender]);
 
@@ -358,6 +372,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
   }, [resolved]);
 
   const send = useCallback((bytes: Uint8Array) => sendInputRef.current?.(bytes) ?? false, []);
+  const isLive = useCallback(() => liveRef.current, []);
 
   // Conditional: with the bar's keys non-focusable this is normally a no-op, and calling
   // focus() on an already-focused textarea is itself what iOS answers by cycling the
@@ -400,7 +415,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
   }
 
   return {
-    containerRef, frameRef, phase, notice, send, focus, blur, applicationCursorKeys,
+    containerRef, frameRef, phase, notice, send, isLive, focus, blur, applicationCursorKeys,
     ctrlArmed, setCtrlArmed, contentBottomPx, onRender,
   };
 }

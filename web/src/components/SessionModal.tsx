@@ -49,10 +49,8 @@ export function SessionModal({
   canAttachFiles = false, status, claudeStatus, waitingFor, remoteControl, registryStatus, onClose,
 }: Props): JSX.Element {
   const {
-    containerRef, frameRef, phase, notice, send, focus, applicationCursorKeys, ctrlArmed, setCtrlArmed,
+    containerRef, frameRef, phase, notice, send, isLive, focus, applicationCursorKeys, ctrlArmed, setCtrlArmed,
   } = useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen: true, focusOnTap: true, onExit: onClose });
-  // A probe after waking still counts: the socket is assumed good until it says otherwise.
-  const live = phase === "live" || phase === "checking";
   const viewport = useVisualViewport(true);
   const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
@@ -100,7 +98,7 @@ export function SessionModal({
   }
 
   async function handlePasteButton(): Promise<void> {
-    if (!live) { setDropError("session is not live — try again"); return; }
+    if (!isLive()) { setDropError("session is not live — try again"); return; }
     // Direct read is one tap, so try it first. It is also the path that does not exist everywhere:
     // Firefox refuses readText outright, and an insecure origin serves no clipboard API at all.
     // Neither is an error worth showing — both just mean "ask the user to paste into a real field".
@@ -119,7 +117,7 @@ export function SessionModal({
     e.preventDefault();
     setDragging(false);
     if (!canAttachFiles) { setDropError("file attach is unavailable for this environment"); return; }
-    if (!live) { setDropError("session is not live — try again"); return; }
+    if (!isLive()) { setDropError("session is not live — try again"); return; }
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
     const tooBig = files.find((f) => f.size > UPLOAD_MAX_BYTES);
