@@ -50,6 +50,8 @@ export type StatuslineFn = (env: HerdrEnv, sessionId: string) => Promise<{ data:
 export interface Poller {
   getSnapshot(): Snapshot;
   getAttention(): AttentionMap;
+  /** Registry `updatedAt` (epoch ms) by `env:paneId`. */
+  getRegistryUpdatedAt(): ReadonlyMap<string, number>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   pollOnce(): Promise<void>;
   /**
@@ -484,6 +486,16 @@ export function createPoller(opts: {
     getSnapshot: () => snapshot,
     refreshEnv: async (envId) => { await envTicks.get(envId)?.(); },
     getAttention: () => attention?.getMap() ?? {},
+    getRegistryUpdatedAt() {
+      const out = new Map<string, number>();
+      for (const s of snapshot.sessions) {
+        const key = `${s.env}:${s.paneId}`;
+        const reg = registryCache.get(key);
+        const at = reg?.sessionId === s.sessionId ? reg.record?.updatedAt : undefined;
+        if (at !== null && at !== undefined) out.set(key, at);
+      }
+      return out;
+    },
     onSnapshot(cb) { subs.add(cb); return () => { subs.delete(cb); }; },
     async pollOnce() {
       // Enforced invariant: start() owns the guarded loops; a manual pollOnce() afterwards would

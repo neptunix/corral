@@ -8,7 +8,7 @@ import { createApi } from "../server/api.ts";
 import type { Poller } from "../server/poller.ts";
 
 const poller: Poller = {
-  getSnapshot: () => ({ envs: {}, sessions: [] }), getAttention: () => ({}),
+  getSnapshot: () => ({ envs: {}, sessions: [] }), getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   onSnapshot: () => () => undefined, pollOnce: () => Promise.resolve(undefined),
   refreshEnv: () => Promise.resolve(undefined),
   runClaudeSweepOnce: () => Promise.resolve(undefined), start: () => undefined, stop: () => undefined,

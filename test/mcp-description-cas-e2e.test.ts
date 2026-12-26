@@ -41,7 +41,7 @@ function setup(): { readonly deps: { client: CorralClient; identity: ReturnType<
   const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [] };
   const poller: Poller = {
     getSnapshot: () => snapshot,
-    getAttention: () => ({}),
+    getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
     /* eslint-disable @typescript-eslint/no-empty-function */
     onSnapshot: () => () => {},
     pollOnce: async () => {},

@@ -20,7 +20,7 @@ const snap: Snapshot = {
 };
 const poller: Poller = {
   getSnapshot: () => snap,
-  getAttention: () => ({}),
+  getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   onSnapshot: () => () => undefined,
   pollOnce: async () => undefined,
   refreshEnv: async () => undefined,

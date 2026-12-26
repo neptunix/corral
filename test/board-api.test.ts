@@ -22,7 +22,7 @@ const snap: Snapshot = {
 };
 const poller: Poller = {
   getSnapshot: () => snap,
-  getAttention: () => ({}),
+  getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   onSnapshot: () => () => {},
   // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -536,7 +536,7 @@ describe("GET /api/state — sessionId churn-heal", () => {
     const now = Math.floor(Date.now() / 1000);
     // The user ran `/new` in an attached session's terminal: herdr keeps the pane id ("wQ:p4") but
     // Claude registers a NEW session uuid. The link's stored sessionId is now stale while its stored
-    // paneId still matches the live pane. buildBoardState resolves the stale link by sessionId (→
+    // paneId still matches the live pane. enrichTask resolves the stale link by sessionId (→
     // detached), so the live pane must NOT stay claimed by that link's paneId — otherwise the new
     // session vanishes from BOTH the card and the pool.
     await storage.withBoard("test", () => ({
@@ -619,7 +619,7 @@ describe("GET /api/state?board= — attention", () => {
 describe("GET /api/state — name healing for persisted empty-name links", () => {
   it("renders paneId when a stored link has an empty name (pre-fix on-disk records)", async () => {
     // Reproduces the 8 production records that persisted name: "" before this fix. The session is
-    // absent from the snapshot → detached → the card renders "⚠ {name}", so buildBoardState must
+    // absent from the snapshot → detached → the card renders "⚠ {name}", so enrichTask must
     // supply the paneId rather than "" (the read-time `live?.tab` backfill is dead when detached).
     const storage = createStorage(tmpDir);
     const now = Math.floor(Date.now() / 1000);
@@ -1806,7 +1806,7 @@ describe("POST close — churn-heal + poisoning safety (#1)", () => {
 
   it("resolves a churn-relocated pane by sessionId and closes the current pane", async () => {
     const storage = createStorage(tmpDir);
-    // Link stored at old:p; herdr restarted → same session now at new:p. buildBoardState heals the
+    // Link stored at old:p; herdr restarted → same session now at new:p. enrichTask heals the
     // served paneId to new:p, so the UI closes via new:p.
     const snapshot: Snapshot = { envs: { "work-local": { reachable: true } }, sessions: [makeLiveRow({ paneId: "new:p", sessionId: S, tabId: "new:t" })] };
     const { app, closed } = await makeCloseApp(storage, snapshot);

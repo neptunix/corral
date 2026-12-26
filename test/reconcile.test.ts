@@ -19,7 +19,7 @@ function fakePoller() {
   const subs = new Set<(s: Snapshot) => void>();
   const poller: Poller = {
     getSnapshot: () => snap,
-    getAttention: () => ({}),
+    getAttention: () => ({}), getRegistryUpdatedAt: () => new Map(),
     onSnapshot: (cb) => { subs.add(cb); return () => { subs.delete(cb); }; },
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     pollOnce: async () => {},

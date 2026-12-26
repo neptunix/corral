@@ -97,8 +97,7 @@ void (async () => {
     },
   });
   if (DIAGNOSTICS_INTERVAL_MS > 0) diagnosticsSweep.start();
-  // Backfill stored links' Claude sessionId once the poller sees it (spawned links start null) — the
-  // write-side half of persistent session identity; buildBoardState does the read-side churn-heal.
+  // Write-side backfill of links' Claude sessionId (spawned links start null); enrichTask heals the read side.
   startReconciler({ poller, storage });
   // Close shell-only panes left behind when a Claude session exits (detached link whose herdr pane still
   // lingers). The ONLY place the poll loop mutates herdr — gated, guarded, and via pane close only.

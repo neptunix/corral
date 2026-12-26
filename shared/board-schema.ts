@@ -209,14 +209,9 @@ export const LiveSessionDataSchema = z.object({
   recapStatus: RecapStatusSchema.nullable().default(null),
   recapSource: RecapSourceSchema.nullable().default(null),
   statusline: StatuslineDataSchema.nullable().default(null),
-  // Claude's own state, projected from SessionRow. This schema is a CLOSED field list built
-  // field-by-field in server/api.ts — a new SessionRow field that is not added in BOTH places never
-  // reaches the web, and the omission is silent.
+  // CLOSED field list: a SessionRow field not also copied in server/enrich.ts silently never reaches the web.
   claudeStatus: z.string().nullable().default(null),
-  // Claude's own name for this session, straight from the registry. The card's title does NOT come
-  // from here — server/api.ts resolves that into the link's `name`, gated on claudeNameUserSet. This
-  // is the informational subtitle only, and is deliberately ungated: showing Claude's actual current
-  // name, auto-derived or not, is the point of that line.
+  // Ungated subtitle: the card title is the link's `name`, which server/enrich.ts gates on claudeNameUserSet.
   claudeName: z.string().nullable().default(null),
   waitingFor: z.string().nullable().default(null),
   remoteControl: z.boolean().nullable().default(null),
@@ -240,6 +235,13 @@ export const EnrichedTaskSchema = TaskFrameSchema.extend({
   lastLogAtMs: z.number().nullable().default(null),
 });
 
+export const RecentCardSchema = z.object({
+  boardId: z.string(),
+  boardLabel: z.string(),
+  task: EnrichedTaskSchema,
+  activityAtMs: z.number(),
+});
+
 // The board-independent slice of a stream frame. `/api/stream` with no (or an unknown) board sends
 // exactly this shape — NOT a bare Snapshot: the client parses every SSE frame with StreamFrameSchema
 // and silently drops non-parsing ones, so a Snapshot frame would freeze the attention feed and the
@@ -253,6 +255,9 @@ export const GlobalStateSchema = z.object({
   // field parsing, exactly as `attention` and `accounts` do. The default is a FUNCTION: a plain object
   // would be handed out by reference to every frame that lacks the field.
   diagnostics: DiagnosticsSnapshotSchema.default(emptyDiagnostics),
+  // Both only on `view=recent`; `recent` only when no board was requested.
+  waitingByBoard: z.record(z.string(), z.number()).optional(),
+  recent: z.array(RecentCardSchema).optional(),
 });
 
 // `board` carries its own copy of the task list (the web reads a count and the settings modal off
@@ -301,6 +306,7 @@ export function presetLabel(p: SpawnPreset): string {
 export type LiveSessionData = z.infer<typeof LiveSessionDataSchema>;
 export type EnrichedSessionLink = z.infer<typeof EnrichedSessionLinkSchema>;
 export type EnrichedTask = z.infer<typeof EnrichedTaskSchema>;
+export type RecentCard = z.infer<typeof RecentCardSchema>;
 export type GlobalState = z.infer<typeof GlobalStateSchema>;
 export type BoardState = z.infer<typeof BoardStateSchema>;
 export type StreamFrame = z.infer<typeof StreamFrameSchema>;

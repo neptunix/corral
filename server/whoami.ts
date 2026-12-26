@@ -226,7 +226,7 @@ function envList(envs: readonly HerdrEnv[], snapshot: Snapshot): WhoamiEnv[] {
 /**
  * The session's name as Claude's registry has it, for a value that will be STORED rather than shown.
  * Gated on `claudeNameUserSet` — the same gate the tab renamer (server/tab-namer.ts), the board's
- * enriched `name` (server/api.ts) and the fleet mirror use — because `sessionName` feeds the MCP
+ * enriched `name` (server/enrich.ts) and the fleet mirror use — because `sessionName` feeds the MCP
  * attach (mcp/tools/task.ts), which writes it into `SessionLink.name`, the DURABLE projection. An
  * auto-derived name landing there is permanent: the reconciler mirrors user-set names only
  * (server/reconcile.ts).
