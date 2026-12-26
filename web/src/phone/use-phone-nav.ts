@@ -38,12 +38,17 @@ function depthOf(state: unknown): number {
 
 const pushEntry = (depth: number): void => { window.history.pushState({ corralDepth: depth }, ""); };
 
+type Deferred = { readonly push: Layer } | { readonly go: PhoneScreen };
+
 export function usePhoneNav(): PhoneNav {
   const [screen, setScreen] = useState<PhoneScreen>("recent");
   const [layers, setLayers] = useState<readonly Layer[]>([]);
   const layersRef = useRef<readonly Layer[]>([]);
   const guardRef = useRef<{ readonly allow: () => boolean; readonly depth: number } | null>(null);
-  const rewound = useRef(false);
+  // History traversals are async: until ours lands, later moves wait in the queue.
+  const travelling = useRef(false);
+  const queue = useRef<Deferred[]>([]);
+  const mounted = useRef(false);
 
   const replace = useCallback((next: readonly Layer[]): void => {
     layersRef.current = next;
@@ -51,50 +56,76 @@ export function usePhoneNav(): PhoneNav {
     setLayers(next);
   }, []);
 
+  const traverse = useCallback((delta: number): void => {
+    travelling.current = true;
+    window.history.go(delta);
+  }, []);
+
+  const apply = useCallback((move: Deferred): void => {
+    if ("push" in move) {
+      replace([...layersRef.current, move.push]);
+      pushEntry(layersRef.current.length);
+      return;
+    }
+    const depth = layersRef.current.length;
+    setScreen(move.go);
+    if (depth === 0) return;
+    replace([]);
+    traverse(-depth);
+  }, [replace, traverse]);
+
+  const request = useCallback((move: Deferred): void => {
+    if (travelling.current) queue.current.push(move);
+    else apply(move);
+  }, [apply]);
+
   useEffect(() => {
+    function flush(): void {
+      while (!travelling.current) {
+        const move = queue.current.shift();
+        if (move === undefined) return;
+        apply(move);
+      }
+    }
     function onPop(e: PopStateEvent): void {
+      travelling.current = false;
       const target = depthOf(e.state);
       const current = layersRef.current.length;
       // Forward into a layer that is gone.
-      if (target > current) { window.history.go(current - target); return; }
-      if (target === current) return;
-      const guard = guardRef.current;
-      if (guard !== null && target < guard.depth && !guard.allow()) {
-        for (let depth = target + 1; depth <= current; depth++) pushEntry(depth);
-        return;
+      if (target > current) { traverse(current - target); return; }
+      if (target < current) {
+        const guard = guardRef.current;
+        if (guard !== null && target < guard.depth && !guard.allow()) {
+          queue.current = [];
+          // Forward, not pushState: Chrome skips entries added without a user gesture.
+          traverse(current - target);
+          return;
+        }
+        replace(layersRef.current.slice(0, target));
       }
-      replace(layersRef.current.slice(0, target));
+      flush();
     }
     window.addEventListener("popstate", onPop);
     // A reload keeps our entries but not the layers; the ref stops StrictMode rewinding twice.
-    if (!rewound.current) {
-      rewound.current = true;
+    if (!mounted.current) {
+      mounted.current = true;
       const stale = depthOf(window.history.state);
-      if (stale > 0) window.history.go(-stale);
+      if (stale > 0) traverse(-stale);
     }
     return () => {
       window.removeEventListener("popstate", onPop);
       if (layersRef.current.length > 0) window.history.go(-layersRef.current.length);
     };
-  }, [replace]);
+  }, [apply, replace, traverse]);
 
-  const push = useCallback((layer: Layer): void => {
-    replace([...layersRef.current, layer]);
-    pushEntry(layersRef.current.length);
-  }, [replace]);
+  const push = useCallback((layer: Layer): void => { request({ push: layer }); }, [request]);
+  const go = useCallback((next: PhoneScreen): void => { request({ go: next }); }, [request]);
 
   const pop = useCallback((): void => {
-    if (layersRef.current.length > 0) window.history.back();
-  }, []);
-
-  const go = useCallback((next: PhoneScreen): void => {
-    const depth = layersRef.current.length;
-    if (depth > 0) {
-      replace([]);
-      window.history.go(-depth);
-    }
-    setScreen(next);
-  }, [replace]);
+    // A pop while travelling cancels a waiting push, else it repeats the pop already in flight.
+    if (travelling.current) { queue.current.pop(); return; }
+    if (layersRef.current.length > 0) traverse(-1);
+  }, [traverse]);
 
   const setGuard = useCallback((allow: (() => boolean) | null): void => {
     guardRef.current = allow === null ? null : { allow, depth: layersRef.current.length };

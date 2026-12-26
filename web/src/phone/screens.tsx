@@ -7,6 +7,9 @@ import type { PhoneData } from "./use-phone-data";
 import type { Layer } from "./use-phone-nav";
 import { useHoldLayout } from "../lib/layout-hold";
 
+// The delay hides the instant between switching streams and the first frame.
+export const STALE = "transition-opacity data-[stale=true]:opacity-60 data-[stale=true]:delay-500";
+
 const NOTE = "p-4 text-muted-foreground";
 const ROW = "block min-h-11 w-full min-w-0 truncate text-left";
 
@@ -74,7 +77,14 @@ export function NewScreen(): JSX.Element {
   return <p className={NOTE}>Starting a session from the phone is not available yet.</p>;
 }
 
-export function CardScreen({ task }: { readonly task: EnrichedTask | undefined }): JSX.Element {
+interface CardProps {
+  readonly task: EnrichedTask | undefined;
+  readonly gone: boolean;
+  readonly stale: boolean;
+}
+
+export function CardScreen({ task, gone, stale }: CardProps): JSX.Element {
   useHoldLayout();
-  return <p className={NOTE}>{task === undefined ? "Loading…" : task.description}</p>;
+  const missing = gone ? "This card is no longer on this board." : "Loading…";
+  return <p data-stale={stale} className={`${NOTE} ${STALE}`}>{task === undefined ? missing : task.description}</p>;
 }

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { BottomBar } from "./BottomBar";
 import { PhoneHeader, StreamNotice } from "./PhoneHeader";
 import { PhoneLayers } from "./PhoneLayers";
-import { BoardScreen, NewScreen, RecentScreen } from "./screens";
+import { BoardScreen, NewScreen, RecentScreen, STALE } from "./screens";
 import { usePhoneData } from "./use-phone-data";
 import { usePhoneNav, type Layer, type PhoneScreen } from "./use-phone-nav";
 import { FinishedKeysContext } from "../components/AttentionMarks";
@@ -57,14 +57,15 @@ export function PhoneApp(): JSX.Element {
 
   return (
     <FinishedKeysContext.Provider value={finished}>
-      <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background px-[env(safe-area-inset-left)] text-foreground">
+      <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
         <PhoneHeader title={title} more={{
           waiting: unassignedWaiting > 0,
           problems: problems > 0,
           onOpen: () => { nav.push({ kind: "more" }); },
         }} />
         <StreamNotice streamDown={data.streamDown} />
-        <main ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <main ref={scrollRef} data-stale={nav.screen !== "new" && data.stale}
+              className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden ${STALE}`}>
           {nav.screen === "recent" ? <RecentScreen data={data} onPush={nav.push} />
             : nav.screen === "board" ? <BoardScreen data={data} boardId={shownBoard} onPush={nav.push} />
               : <NewScreen />}

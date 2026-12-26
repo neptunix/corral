@@ -1,6 +1,6 @@
 import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import type { SessionRow } from "@shared/schema";
-import type { JSX } from "react";
+import type { JSX, MouseEvent } from "react";
 
 import type { PhoneData } from "./use-phone-data";
 import type { Layer } from "./use-phone-nav";
@@ -39,13 +39,18 @@ const fromSession = (title: string, s: SessionRow, name: string | null) => ({
   workspaceLabel: s.workspace !== "?" ? s.workspace : "",
 });
 
+function ignoreBackdrop(e: MouseEvent): void {
+  if (e.target instanceof Element && e.target.getAttribute("role") === "dialog") e.stopPropagation();
+}
+
 export function MoreScreens({ kind, data, diagnostics, onDiagnostics, onPush, onBack }: Props): JSX.Element {
   const { global, boards, refresh } = data;
   switch (kind) {
     case "unassigned":
       if (global === null) return <p className="p-4 text-muted-foreground">Loading…</p>;
       return (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col [&_button]:min-h-11">
+        // The reused dialogs have 14px fields (iOS zooms into those) and a fixed 384px width.
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col [&_.w-96]:max-w-[calc(100vw-1rem)] [&_button]:min-h-11 [&_input]:min-h-11 [&_input]:text-base [&_select]:min-h-11 [&_select]:text-base">
           <UnassignedView
             sessions={global.unassigned}
             boards={boards}
@@ -65,7 +70,8 @@ export function MoreScreens({ kind, data, diagnostics, onDiagnostics, onPush, on
       );
     case "health":
       return (
-        <div className="flex min-h-0 flex-1 flex-col [&_button]:min-h-11">
+        // Its collapse glyph duplicates Back.
+        <div className="flex min-h-0 flex-1 flex-col [&_[title=Collapse]]:hidden [&_button]:min-h-11 [&_button]:min-w-11">
           <HealthPanel
             className="min-h-0 w-full flex-1"
             snapshot={diagnostics}
@@ -84,7 +90,8 @@ export function MoreScreens({ kind, data, diagnostics, onDiagnostics, onPush, on
     case "settings":
       // The dialog is laid out in the page so the theme switch and Back stay reachable.
       return (
-        <div className="flex flex-1 flex-col gap-2 overflow-y-auto [&_[role=dialog]]:static [&_[role=dialog]]:bg-transparent [&_button]:min-h-11 [&_button]:min-w-11">
+        <div onClickCapture={ignoreBackdrop}
+             className="flex flex-1 flex-col gap-2 overflow-y-auto [&_[role=dialog]]:static [&_[role=dialog]]:bg-transparent [&_button]:min-h-11 [&_button]:min-w-11">
           <div className="px-4 pt-4"><ThemeSwitch /></div>
           <SettingsModal onClose={onBack} />
         </div>

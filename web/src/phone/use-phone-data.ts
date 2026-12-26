@@ -1,11 +1,16 @@
 import {
   BoardStateSchema, StreamFrameSchema,
-  type BoardFrame, type BoardState, type GlobalState, type RecentCard,
+  type BoardFrame, type BoardState, type EnrichedTask, type GlobalState, type RecentCard,
 } from "@shared/board-schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../lib/api";
 import { useEventSource } from "../useEventSource";
+
+export interface BoardTasks {
+  readonly known: boolean;
+  readonly tasks: readonly EnrichedTask[];
+}
 
 export interface PhoneData {
   readonly boards: readonly BoardFrame[];
@@ -13,6 +18,8 @@ export interface PhoneData {
   readonly boardsError: string | null;
   readonly recent: readonly RecentCard[] | null;
   readonly boardState: BoardState | null;
+  /** A board's tasks; Recent's copies stand in only until the board itself has been heard from. */
+  readonly boardTasks: (boardId: string) => BoardTasks;
   readonly waitingByBoard: Readonly<Record<string, number>>;
   readonly global: GlobalState | null;
   /** The shown data predates the current stream, or the stream is down. */
@@ -64,7 +71,11 @@ const warnSeed = (err: unknown): void => {
 
 export function usePhoneData(boardId: string | null): PhoneData {
   const url = boardId === null ? "/api/stream?view=recent" : `/api/stream?view=recent&board=${boardId}`;
-  const { frame, streamDown } = useEventSource(url, StreamFrameSchema);
+  // Latched: useEventSource forgets an outage on every URL change.
+  const [down, setDown] = useState(false);
+  const recovered = useCallback((): void => { setDown(false); }, []);
+  const { frame, streamDown } = useEventSource(url, StreamFrameSchema, undefined, recovered);
+  if (streamDown && !down) setDown(true);
   const [current, setCurrent] = useState({ url, epoch: 0 });
   if (current.url !== url) setCurrent({ url, epoch: current.epoch + 1 });
   const epochRef = useRef(current.epoch);
@@ -81,6 +92,7 @@ export function usePhoneData(boardId: string | null): PhoneData {
 
   useEffect(() => {
     if (frame === null) return;
+    setDown(false);
     const at = stamp();
     const asked = boardRef.current;
     setCache((c) => {
@@ -91,6 +103,7 @@ export function usePhoneData(boardId: string | null): PhoneData {
   }, [frame, stamp]);
 
   const loadBoards = useCallback((): void => {
+    setBoardsLoaded(false);
     setBoardsError(null);
     api.boards.list()
       .then(setBoards)
@@ -119,6 +132,12 @@ export function usePhoneData(boardId: string | null): PhoneData {
     if (boardRef.current !== null) seedBoard(boardRef.current);
   }, [loadBoards, seedRecent, seedBoard]);
 
+  const boardTasks = (id: string): BoardTasks => {
+    const slot = cache.boards[id];
+    if (slot !== undefined) return { known: true, tasks: slot.value?.tasks ?? [] };
+    return { known: false, tasks: (cache.recent?.value ?? []).filter((c) => c.boardId === id).map((c) => c.task) };
+  };
+
   const boardSlot = boardId === null ? null : cache.boards[boardId] ?? null;
   const shown = boardId === null ? cache.recent : boardSlot;
   return {
@@ -127,8 +146,9 @@ export function usePhoneData(boardId: string | null): PhoneData {
     boardState: boardSlot?.value ?? null,
     waitingByBoard: cache.waiting?.value ?? NO_COUNTS,
     global: cache.global?.value ?? null,
-    stale: streamDown || (shown !== null && shown.epoch < current.epoch),
-    streamDown,
+    boardTasks,
+    stale: down || (shown !== null && shown.epoch < current.epoch),
+    streamDown: down,
     refresh,
   };
 }

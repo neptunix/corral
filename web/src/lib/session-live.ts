@@ -30,15 +30,18 @@ function pick(row: Omit<SessionLiveProps, "workspace">, workspace: string): Sess
   };
 }
 
-/** The SessionModal header fields for one pane, from board links first, then unassigned rows. */
+/** The SessionModal header fields: a card's session from its link, a loose one from the unassigned rows. */
 export function sessionLive(
-  env: string, paneId: string, tasks: readonly EnrichedTask[], global: GlobalState | null,
+  session: { readonly env: string; readonly paneId: string; readonly taskId: string | null },
+  tasks: readonly EnrichedTask[],
+  global: GlobalState | null,
 ): SessionLiveProps {
-  for (const task of tasks) {
-    for (const link of task.sessions) {
-      if (link.env === env && link.paneId === paneId && link.live !== null) return pick(link.live, link.workspaceLabel);
-    }
+  const { env, paneId, taskId } = session;
+  if (taskId === null) {
+    const row = global?.unassigned.find((s) => s.env === env && s.paneId === paneId);
+    return row === undefined ? UNKNOWN : pick(row, row.workspace);
   }
-  const row = global?.unassigned.find((s) => s.env === env && s.paneId === paneId);
-  return row === undefined ? UNKNOWN : pick(row, row.workspace);
+  const link = tasks.find((t) => t.id === taskId)?.sessions.find((s) => s.env === env && s.paneId === paneId);
+  const live = link?.live ?? null;
+  return link === undefined || live === null ? UNKNOWN : pick(live, link.workspaceLabel);
 }

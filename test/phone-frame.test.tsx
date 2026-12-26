@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Check } from "@shared/diagnostics-schema";
 import { emptyDiagnostics } from "@shared/diagnostics-schema";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,7 @@ import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 
 beforeEach(() => { window.history.replaceState(null, ""); fakeMatchMedia(true); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const broken: Check = {
   id: "jq-present", key: "jq-present", title: "jq is not on PATH", state: "problem", severity: "warning",
@@ -135,5 +135,82 @@ describe("phone frame", () => {
     app();
     emit(globalState({ attention: { "laptop:p1": { state: "blocked", since: 1, sessionName: null, lastLines: "", captured: true } } }));
     expect(document.title).toBe("(1) corral");
+  });
+
+  it("keeps saying the connection is lost across a screen switch, until a stream answers", () => {
+    vi.useFakeTimers();
+    fakeBackend({ boards: [boardFrame("b1", "Kitchen")] });
+    app();
+    emit(globalState({ recent: [], waitingByBoard: {} }));
+    act(() => { stream().onerror?.(); vi.advanceTimersByTime(10_000); });
+    expect(screen.getByRole("status")).toBeTruthy();
+    click(/^More/);
+    click(/^Health/);
+    expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
+    act(() => { stream().onopen?.(); });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows the notice immediately on a screen that opens a new stream during an outage", async () => {
+    fakeBackend({ boards: [boardFrame("b1", "Kitchen")] });
+    app();
+    await waitFor(() => { expect(tab(/Board/)).toBeTruthy(); });
+    await act(() => Promise.resolve());
+    vi.useFakeTimers();
+    const before = stream().url;
+    act(() => { stream().onerror?.(); vi.advanceTimersByTime(10_000); });
+    fireEvent.click(tab(/Board/));
+    expect(stream().url).not.toBe(before);
+    expect(screen.getByRole("status")).toBeTruthy();
+    emit(boardState("b1", "Kitchen", []));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("marks cached data old until the new stream answers", async () => {
+    fakeBackend({ boards: [boardFrame("b1", "Kitchen")] });
+    app();
+    emit(globalState({ recent: [], waitingByBoard: {} }));
+    await waitFor(() => { expect(tab(/Board/)).toBeTruthy(); });
+    await act(() => Promise.resolve());
+    const main = screen.getByRole("main");
+    fireEvent.click(tab(/Board/));
+    fireEvent.click(tab(/Recent/));
+    expect(main.getAttribute("data-stale")).toBe("true");
+    emit(globalState({ recent: [], waitingByBoard: {} }));
+    expect(main.getAttribute("data-stale")).toBe("false");
+  });
+
+  it("stops showing a card that left its board", () => {
+    fakeBackend();
+    app();
+    const t = { ...task("t1", "soup", [link("p1")]), description: "boil it" };
+    emit(globalState({ recent: [card("b1", t)], waitingByBoard: {} }));
+    click("soup");
+    expect(screen.getByText("boil it")).toBeTruthy();
+    emit(boardState("b1", "Kitchen", []));
+    expect(screen.queryByText("boil it")).toBeNull();
+    expect(screen.getByText("This card is no longer on this board.")).toBeTruthy();
+  });
+
+  it("shows Loading, not No boards, while Retry is in flight", async () => {
+    fakeBackend({ boards: null });
+    app();
+    fireEvent.click(tab(/Board/));
+    await waitFor(() => { expect(screen.getByText(/Failed to load boards/)).toBeTruthy(); });
+    click("Retry");
+    expect(screen.queryByText("No boards")).toBeNull();
+    expect(screen.getByText("Loading…")).toBeTruthy();
+  });
+
+  it("keeps Settings open when the space beside the card is tapped", async () => {
+    fakeBackend();
+    app();
+    click(/^More/);
+    click(/^Settings/);
+    fireEvent.click(screen.getByRole("dialog", { name: "Settings" }));
+    await act(() => new Promise<void>((r) => { setTimeout(r, 30); }));
+    expect(screen.getByText("Scroll speed")).toBeTruthy();
+    click("Done");
+    await waitFor(() => { expect(screen.queryByText("Scroll speed")).toBeNull(); });
   });
 });
