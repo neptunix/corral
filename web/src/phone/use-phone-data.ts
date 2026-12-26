@@ -10,6 +10,8 @@ import { useEventSource } from "../useEventSource";
 export interface BoardTasks {
   /** The current stream has delivered this board, so a task missing here is really gone. */
   readonly current: boolean;
+  /** Current, and delivered since the phone last woke. */
+  readonly fresh: boolean;
   readonly tasks: readonly EnrichedTask[];
 }
 
@@ -23,6 +25,8 @@ export interface PhoneData {
   readonly boardTasks: (boardId: string) => BoardTasks;
   readonly waitingByBoard: Readonly<Record<string, number>>;
   readonly global: GlobalState | null;
+  /** `global` arrived since the phone last woke. */
+  readonly globalFresh: boolean;
   readonly streamDown: boolean;
   readonly refresh: () => void;
 }
@@ -134,6 +138,19 @@ export function usePhoneData(boardId: string | null): PhoneData {
       .catch(warnSeed);
   }, []);
 
+  // Data held through a sleep can be hours old, and the stream takes a while to notice.
+  const [wokeAt, setWokeAt] = useState(0);
+  useEffect(() => {
+    const onVisibility = (): void => {
+      if (document.visibilityState !== "visible") return;
+      setWokeAt(++seq.current);
+      seedRecent();
+      if (boardRef.current !== null) seedBoard(boardRef.current);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { document.removeEventListener("visibilitychange", onVisibility); };
+  }, [seedRecent, seedBoard]);
+
   useEffect(() => { loadBoards(); seedRecent(); }, [loadBoards, seedRecent]);
   useEffect(() => { if (boardId !== null) seedBoard(boardId); }, [boardId, seedBoard]);
 
@@ -150,7 +167,8 @@ export function usePhoneData(boardId: string | null): PhoneData {
     if (recent !== null && (held === null || recent.seq > held.seq)) {
       for (const c of recent.value) if (c.boardId === id) tasks.set(c.task.id, c.task);
     }
-    return { current: held?.current === true, tasks: [...tasks.values()] };
+    const current = held?.current === true;
+    return { current, fresh: current && held.seq > wokeAt, tasks: [...tasks.values()] };
   };
 
   return {
@@ -159,6 +177,7 @@ export function usePhoneData(boardId: string | null): PhoneData {
     boardState: cache.board !== null && cache.board.id === boardId ? cache.board.value : null,
     waitingByBoard: cache.waiting?.value ?? NO_COUNTS,
     global: cache.global?.value ?? null,
+    globalFresh: (cache.global?.seq ?? 0) > wokeAt,
     boardTasks,
     streamDown: down,
     refresh,

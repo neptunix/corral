@@ -19,6 +19,11 @@ describe("mayPressEnter", () => {
     expect(mayPressEnter({ ...unread, status: "idle" }, false)).toBe(false);
   });
 
+  it("refuses at a permission prompt that herdr still reports as working", () => {
+    const prompt: SessionStateFields = { ...herdr("working"), claudeStatus: "waiting", registryStatus: "ok" };
+    expect(mayPressEnter(prompt, false)).toBe(false);
+  });
+
   it("refuses without a session or with the stream down", () => {
     expect(mayPressEnter(null, false)).toBe(false);
     expect(mayPressEnter(herdr("idle"), true)).toBe(false);

@@ -4,9 +4,10 @@ import { useEffect, useState, type JSX } from "react";
 import { KeyBar } from "./KeyBar";
 import { PastePrompt } from "./PastePrompt";
 import { SessionMeta } from "./SessionMeta";
-import { formatDropInjection, formatPaste } from "../lib/paste";
+import { formatDropInjection } from "../lib/paste";
 import { sessionStateLabel } from "../lib/session-state";
 import { isFileDrag, uploadFile, UPLOAD_MAX_BYTES } from "../lib/upload";
+import { useClipboardPaste } from "../lib/use-clipboard-paste";
 import { useSessionTerminal } from "../lib/use-session-terminal";
 import { useVisualViewport } from "../lib/use-visual-viewport";
 import { overlayStyle } from "../lib/visual-viewport";
@@ -56,8 +57,7 @@ export function SessionModal({
   const [dropError, setDropError] = useState<string | null>(null);
   // Set while a drop is uploading; null otherwise.
   const [dropProgress, setDropProgress] = useState<string | null>(null);
-  // Open only when the clipboard could not be read directly — see handlePasteButton.
-  const [pastePrompt, setPastePrompt] = useState(false);
+  const paste = useClipboardPaste(send, isLive, setDropError);
 
   // Esc closes (kills WS→PTY via the teardown effect). Separate effect so it doesn't churn the terminal.
   useEffect(() => {
@@ -88,31 +88,6 @@ export function SessionModal({
   // `canAttachFiles` and a live session (so no orphan temp file is written for a drop that
   // can't be injected). Per-file requests: on a mid-batch failure we still inject whatever uploaded
   // successfully so far (those bytes are already on-host) and surface the error for the rest.
-  // iOS has no paste menu to offer over the terminal (see KeyBar), so the bar's button reads the
-  // clipboard itself. Same bytes as a real paste — formatPaste brackets it, so Claude Code treats a
-  // multi-line clipboard as one paste instead of a run of Enters.
-  function injectPaste(text: string): void {
-    if (text === "") return;
-    setDropError(null);
-    send(formatPaste(text));
-  }
-
-  async function handlePasteButton(): Promise<void> {
-    if (!isLive()) { setDropError("session is not live — try again"); return; }
-    // Direct read is one tap, so try it first. It is also the path that does not exist everywhere:
-    // Firefox refuses readText outright, and an insecure origin serves no clipboard API at all.
-    // Neither is an error worth showing — both just mean "ask the user to paste into a real field".
-    try {
-      // No availability check: lib.dom types `navigator.clipboard` as always present and it is not,
-      // so a guard would be flagged as a redundant condition while the real absence still throws.
-      // The throw is the check — a missing API, a refusal and a denied permission all land here, and
-      // all three mean the same thing: fall back to a field the user can paste into.
-      injectPaste(await navigator.clipboard.readText());
-    } catch {
-      setPastePrompt(true);
-    }
-  }
-
   async function handleDrop(e: React.DragEvent): Promise<void> {
     e.preventDefault();
     setDragging(false);
@@ -279,12 +254,12 @@ export function SessionModal({
           // it closed, is a no-op rather than a write to a dead socket.
           onKey={(seq) => { send(new TextEncoder().encode(seq)); }}
           refocus={focus}
-          onPaste={() => { void handlePasteButton().finally(focus); }}
+          onPaste={() => { void paste.read().finally(focus); }}
         />
-        {pastePrompt && (
+        {paste.prompting && (
           <PastePrompt
-            onCancel={() => { setPastePrompt(false); focus(); }}
-            onText={(text) => { setPastePrompt(false); injectPaste(text); focus(); }}
+            onCancel={() => { paste.close(); focus(); }}
+            onText={(text) => { paste.close(); paste.inject(text); focus(); }}
           />
         )}
         {dragging && (

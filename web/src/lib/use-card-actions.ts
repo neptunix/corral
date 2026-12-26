@@ -26,6 +26,18 @@ interface Args {
   readonly onClearOptimistic: (key: string) => void;
 }
 
+/** Rejects on a refusal; a pane already gone counts as closed. */
+export async function closeCardSession(
+  boardId: string, taskId: string, env: string, paneId: string, sessionId: string | null,
+): Promise<void> {
+  try {
+    await api.tasks.close(boardId, taskId, env, paneId, sessionId);
+  } catch (err) {
+    // Liveness here is up to one poll old.
+    if (!(err instanceof ApiError && err.code === "no_live_pane")) throw err instanceof Error ? err : new Error(String(err));
+  }
+}
+
 export interface CardActions {
   readonly save: (task: EnrichedTask, patch: TaskPatch) => Promise<void>;
   readonly remove: (task: EnrichedTask) => Promise<void>;
@@ -106,13 +118,10 @@ export function useCardActions({ board, tasks, onChanged, onMarkOptimistic, onCl
     const key = sessionKey(taskId, env, paneId, sessionId);
     if (key !== null) onMarkOptimistic(key, "closing");
     try {
-      await api.tasks.close(board.id, taskId, env, paneId, sessionId);
+      await closeCardSession(board.id, taskId, env, paneId, sessionId);
     } catch (err) {
-      // `no_live_pane` is the end state asked for: liveness here is up to one poll old.
-      if (!(err instanceof ApiError && err.code === "no_live_pane")) {
-        if (key !== null) onClearOptimistic(key);
-        throw err instanceof Error ? err : new Error(String(err));
-      }
+      if (key !== null) onClearOptimistic(key);
+      throw err;
     }
     onChanged();
   }

@@ -115,7 +115,7 @@ describe("usePhoneData", () => {
     rerender({ id: "b1" });
     expect(result.current.boardTasks("b1").current).toBe(false);
     emit(boardState("b1", "One", []));
-    expect(result.current.boardTasks("b1")).toEqual({ tasks: [], current: true });
+    expect(result.current.boardTasks("b1")).toEqual({ tasks: [], current: true, fresh: true });
   });
 
   it("seeds a board from REST and drops it when the stream says it is gone", async () => {

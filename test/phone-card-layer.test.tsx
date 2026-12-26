@@ -12,9 +12,9 @@ import { api, ApiError } from "../web/src/lib/api";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 import * as phoneNav from "../web/src/phone/use-phone-nav";
 
-vi.mock("../web/src/components/SessionModal", () => ({
-  SessionModal: (p: { readonly paneId: string; readonly awaitAgent: boolean; readonly onClose: () => void }) =>
-    <p data-testid="terminal">{`${p.paneId}|${String(p.awaitAgent)}`}</p>,
+vi.mock("../web/src/phone/PhoneTerminal", () => ({
+  PhoneTerminal: ({ layer: { session: s } }: { readonly layer: { readonly session: { readonly paneId: string; readonly awaitAgent: boolean } } }) =>
+    <p data-testid="terminal">{`${s.paneId}|${String(s.awaitAgent)}`}</p>,
 }));
 
 const actualNav = phoneNav.usePhoneNav;

@@ -9,9 +9,9 @@ import { back, boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, global
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 
-vi.mock("../web/src/components/SessionModal", () => ({
-  SessionModal: (p: { readonly paneId: string; readonly title: string; readonly awaitAgent: boolean }) =>
-    <p data-testid="terminal">{`${p.paneId}|${p.title}|${String(p.awaitAgent)}`}</p>,
+vi.mock("../web/src/phone/PhoneTerminal", () => ({
+  PhoneTerminal: ({ layer: { session: s } }: { readonly layer: { readonly session: { readonly paneId: string; readonly title: string; readonly awaitAgent: boolean } } }) =>
+    <p data-testid="terminal">{`${s.paneId}|${s.title}|${String(s.awaitAgent)}`}</p>,
 }));
 
 type Reply = { readonly status: number; readonly body: unknown } | "lost";

@@ -110,10 +110,14 @@ export function CardLayer({ layer, data, nav }: Props): JSX.Element {
           const link = spawned.current !== null && same(spawned.current)
             ? spawned.current
             : tasks.find((t) => t.id === taskId)?.sessions.find(same);
-          // In place: a history entry added after an await may be skipped by Back.
-          (!keepCard && top() === layer ? replaceTop : push)({ kind: "session", session: {
+          const next: Layer = { kind: "session", session: {
             env, paneId, sessionId: link?.sessionId ?? null, boardId, taskId, title, awaitAgent,
-          } });
+          } };
+          if (keepCard || top() !== layer) { push(next); return; }
+          // One terminal at most: two attaches to a pane fight for it.
+          for (const l of nav.layers) if (l.kind === "session") remove(l);
+          // In place: a history entry added after an await may be skipped by Back.
+          replaceTop(next);
         }}
         onSpawned={(link) => { spawned.current = link; }}
         onClose={close}

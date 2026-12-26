@@ -7,9 +7,9 @@ import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { api } from "../web/src/lib/api";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 
-vi.mock("../web/src/components/SessionModal", () => ({
-  SessionModal: (p: { readonly paneId: string; readonly status: string }) =>
-    <p data-testid="terminal">{`${p.paneId}|${p.status}`}</p>,
+vi.mock("../web/src/phone/PhoneTerminal", () => ({
+  PhoneTerminal: ({ layer: { session: s } }: { readonly layer: { readonly session: { readonly paneId: string } } }) =>
+    <p data-testid="terminal">{s.paneId}</p>,
 }));
 
 beforeEach(() => {
@@ -31,10 +31,10 @@ async function openUnassigned(): Promise<void> {
 }
 
 describe("Unassigned on a phone", () => {
-  it("opens a tapped session as a terminal with its pane and state", async () => {
+  it("opens a tapped session as a terminal on its pane", async () => {
     await openUnassigned();
     fireEvent.click(screen.getByText(/working · app \/ spare/));
-    expect(screen.getByTestId("terminal").textContent).toBe("p1|working");
+    expect(screen.getByTestId("terminal").textContent).toBe("p1");
   });
 
   it("creates a task from the session", async () => {
