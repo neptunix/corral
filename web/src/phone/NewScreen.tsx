@@ -170,11 +170,11 @@ function SpawnSection({ board, envs, session, options, onToggle }: SectionProps)
         <Notices session={session} />
         {taskId !== null && (
           <button type="button" disabled={busy} className={SECONDARY}
-                  onClick={() => { session.openCard({ boardId: board.id, taskId }); }}>Open card</button>
+                  onClick={() => { void session.openCard({ boardId: board.id, taskId }); }}>Open card</button>
         )}
         <button type="button" disabled={busy || title === "" || !form.canSpawn} className={START}
                 onClick={() => { void form.submit("open"); }}>
-          {busy ? "Starting…" : "Start"}
+          {busy && !session.opening ? "Starting…" : "Start"}
         </button>
       </Footer>
     </>

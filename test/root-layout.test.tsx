@@ -9,7 +9,7 @@ import {
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { Root } from "../web/src/Root";
 
-// Only the layout is under test; the terminal itself is covered by session-modal.test.tsx.
+// Only the layout is under test; the terminal itself is covered by phone-terminal.test.tsx.
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 80;
@@ -25,6 +25,7 @@ vi.mock("@xterm/xterm", () => ({
     scrollToBottom(): void { /* unused */ }
     onData() { return { dispose: () => undefined }; }
     onSelectionChange() { return { dispose: () => undefined }; }
+    onRender() { return { dispose: () => undefined }; }
   },
 }));
 vi.mock("@xterm/addon-fit", () => ({

@@ -9,9 +9,9 @@ import { back, boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, global
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 
-vi.mock("../web/src/components/SessionModal", () => ({
-  SessionModal: (p: { readonly paneId: string; readonly title: string; readonly awaitAgent: boolean }) =>
-    <p data-testid="terminal">{`${p.paneId}|${p.title}|${String(p.awaitAgent)}`}</p>,
+vi.mock("../web/src/phone/PhoneTerminal", () => ({
+  PhoneTerminal: ({ layer: { session: s } }: { readonly layer: { readonly session: { readonly paneId: string; readonly title: string; readonly awaitAgent: boolean } } }) =>
+    <p data-testid="terminal">{`${s.paneId}|${s.title}|${String(s.awaitAgent)}`}</p>,
 }));
 
 type Reply = { readonly status: number; readonly body: unknown } | "lost";
@@ -310,6 +310,7 @@ describe("New: a failed start", () => {
     await alerted(TOO_LARGE);
     click("Open card");
     await screen.findByRole("heading", { level: 1, name: "Fix sync" });
+    server.writes.length = 0;
     await back();
     await waitFor(() => { expect(screen.queryByRole("heading", { level: 1, name: "Fix sync" })).toBeNull(); });
     expect([valueOf("Title"), valueOf("What to do")]).toEqual(["", ""]);
@@ -322,6 +323,48 @@ describe("New: a failed start", () => {
     await fillAndStart("Other", "");
     await terminal();
     expect(methods(server)).toEqual(["POST /api/boards/b1/tasks", "POST /api/boards/b1/tasks/t1/spawn"]);
+  });
+
+  async function failedThenCorrected(): Promise<Server> {
+    const server = failed();
+    await openNew();
+    await fillAndStart("Fix sync", "Items disapear.");
+    await alerted(TOO_LARGE);
+    type("What to do", "Items disappear.");
+    server.writes.length = 0;
+    return server;
+  }
+
+  it("saves text corrected in New before the card opens", async () => {
+    const server = await failedThenCorrected();
+    click("Open card");
+    expect(await screen.findByDisplayValue("Items disappear.")).toBeTruthy();
+    expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1"]);
+    expect(server.writes[0]?.body).toEqual({ title: "Fix sync", description: "Items disappear." });
+  });
+
+  it("stays on New with the reason when that save is refused", async () => {
+    const server = await failedThenCorrected();
+    server.patch = () => refusal(500, "internal", "disk is full");
+    click("Open card");
+    await alerted("disk is full");
+    expect(screen.queryByRole("heading", { level: 1, name: "Fix sync" })).toBeNull();
+    expect(valueOf("What to do")).toBe("Items disappear.");
+    expect(button("Open card").disabled).toBe(false);
+  });
+
+  it("saves once on a double tap, and ignores Back meanwhile", async () => {
+    const server = await failedThenCorrected();
+    const save = held();
+    server.patch = save.reply;
+    fireEvent.click(button("Open card"));
+    fireEvent.click(screen.getByRole("button", { name: "Open card" }));
+    await back();
+    expect(start().textContent).toBe("Start");
+    expect(start().disabled).toBe(true);
+    await save.release({ status: 200, body: task("t1", "Fix sync") });
+    await screen.findByRole("heading", { level: 1, name: "Fix sync" });
+    expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1"]);
   });
 
   it("makes a new card once the failed one is deleted", async () => {

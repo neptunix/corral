@@ -6,12 +6,10 @@ import { CardLayer } from "./CardLayer";
 import { MoreMenu } from "./MoreMenu";
 import { MoreScreens, type MoreScreen } from "./MoreScreens";
 import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
+import { PhoneTerminal } from "./PhoneTerminal";
 import { RestoreLayer } from "./RestoreLayer";
 import type { PhoneData } from "./use-phone-data";
-import type { Layer, OpenSession, PhoneNav } from "./use-phone-nav";
-import { SessionModal } from "../components/SessionModal";
-import { envLabel } from "../lib/env";
-import { sessionLive } from "../lib/session-live";
+import type { Layer, PhoneNav } from "./use-phone-nav";
 
 const TITLES: Record<MoreScreen, string> = {
   unassigned: "Unassigned", health: "Health", usage: "Usage", settings: "Settings",
@@ -28,38 +26,26 @@ interface Props {
   readonly onPickBoard: (boardId: string) => void;
 }
 
-function SessionLayer({ session, data, onClose }: {
-  readonly session: OpenSession; readonly data: PhoneData; readonly onClose: () => void;
-}): JSX.Element {
-  const { env, paneId, awaitAgent, title } = session;
-  return (
-    <SessionModal
-      env={env}
-      envLabel={envLabel(data.global?.envs ?? {}, env)}
-      paneId={paneId}
-      awaitAgent={awaitAgent}
-      title={title}
-      {...sessionLive(session, session.boardId === null ? [] : data.boardTasks(session.boardId).tasks, data.global)}
-      canAttachFiles={data.global?.envs[env] !== undefined}
-      onClose={onClose}
-    />
-  );
-}
+const layerIds = new WeakMap<Layer, number>();
+let lastLayerId = 0;
 
-const layerKey = (layer: Layer, depth: number): string => {
+// Not by depth: a layer below can close, and a remount would drop what was typed.
+function layerKey(layer: Layer): string {
   if (layer.kind === "session") return `${layer.session.env}:${layer.session.paneId}`;
-  return `${layer.kind}:${String(depth)}:${"taskId" in layer ? layer.taskId : ""}`;
-};
+  const id = layerIds.get(layer) ?? ++lastLayerId;
+  layerIds.set(layer, id);
+  return `${layer.kind}:${String(id)}`;
+}
 
 export function PhoneLayers({
   nav, data, waiting, problems, diagnostics, onDiagnostics, board, onPickBoard,
 }: Props): JSX.Element {
   return (
     <>
-      {nav.layers.map((layer, depth) => {
-        const key = layerKey(layer, depth);
+      {nav.layers.map((layer) => {
+        const key = layerKey(layer);
         if (layer.kind === "session") {
-          return <SessionLayer key={key} session={layer.session} data={data} onClose={nav.pop} />;
+          return <PhoneTerminal key={key} layer={layer} data={data} nav={nav} />;
         }
         if (layer.kind === "card") {
           return <CardLayer key={key} layer={layer} data={data} nav={nav} />;

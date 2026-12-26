@@ -25,6 +25,8 @@ export interface NewSession {
   /** Made by a start that then failed; the next one reuses it. */
   readonly card: Card | null;
   readonly busy: boolean;
+  /** Busy saving the card ahead of opening it. */
+  readonly opening: boolean;
   readonly error: string | null;
   /** Started while the operator was elsewhere, so no terminal opened by itself. */
   readonly started: OpenSession | null;
@@ -33,9 +35,9 @@ export interface NewSession {
   readonly run: (boardId: string, body: SpawnRequestBody) => Promise<SessionLink>;
   readonly opened: (link: SessionLink) => void;
   readonly openStarted: () => void;
-  /** Hands the failed start's card over: New empties and the card opens. */
-  readonly openCard: (card: Card) => void;
-  /** Makes Back do nothing while a start is in flight. */
+  /** Saves New's text to the failed start's card, then hands it over: New empties and the card opens. */
+  readonly openCard: (card: Card) => Promise<void>;
+  /** Makes Back do nothing while a start or that save is in flight. */
   readonly hold: () => void;
 }
 
@@ -45,6 +47,7 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   const draftRef = useRef(draft);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const [opening, setOpening] = useState(false);
   const [card, setCard] = useState<Card | null>(null);
   const cardRef = useRef(card);
   const [error, setError] = useState<string | null>(null);
@@ -87,32 +90,67 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
     setBusy(false);
   }, []);
 
-  async function run(boardId: string, body: SpawnRequestBody): Promise<SessionLink> {
-    if (busyRef.current) throw new Error("A start is already in flight.");
+  const text = (): CardText => ({ title: draftRef.current.title.trim(), description: draftRef.current.description });
+
+  async function update(boardId: string, taskId: string): Promise<void> {
+    await api.tasks.update(boardId, taskId, text()).catch((err: unknown) => {
+      // Deleted meanwhile: the next start makes a new one.
+      if (err instanceof ApiError && err.code === "not_found") keep(null);
+      throw err;
+    });
+  }
+
+  const begin = (): void => {
     busyRef.current = true;
     setBusy(true);
     setError(null);
-    setStarted(null);
     hold();
-    const text: CardText = { title: draftRef.current.title.trim(), description: draftRef.current.description };
+  };
+
+  const fail = (err: unknown): void => {
+    setError(err instanceof Error ? err.message : String(err));
+    release();
+    if (mounted.current) drop("starting");
+  };
+
+  async function openCard(made: Card): Promise<void> {
+    if (busyRef.current) return;
+    setOpening(true);
+    begin();
+    try {
+      await update(made.boardId, made.taskId);
+    } catch (err) {
+      setOpening(false);
+      fail(err);
+      return;
+    }
+    setOpening(false);
+    release();
+    if (!mounted.current) return;
+    // The operator went elsewhere: the card stays on New.
+    if (top()?.kind !== "starting") { drop("starting"); return; }
+    // It may be run from there, so a later start must not reuse it.
+    clear();
+    // In place: a history entry added after an await may be skipped by Back.
+    replaceTop({ kind: "card", ...made });
+  }
+
+  async function run(boardId: string, body: SpawnRequestBody): Promise<SessionLink> {
+    if (busyRef.current) throw new Error("A start is already in flight.");
+    setStarted(null);
+    begin();
     try {
       let taskId = cardRef.current?.boardId === boardId ? cardRef.current.taskId : null;
       if (taskId === null) {
-        taskId = (await api.tasks.create(boardId, text)).id;
+        taskId = (await api.tasks.create(boardId, text())).id;
         save({ boardId });
         keep({ boardId, taskId });
       } else {
-        await api.tasks.update(boardId, taskId, text).catch((err: unknown) => {
-          // Deleted meanwhile: the next start makes a new one.
-          if (err instanceof ApiError && err.code === "not_found") keep(null);
-          throw err;
-        });
+        await update(boardId, taskId);
       }
       return await api.tasks.spawn(boardId, taskId, body);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      release();
-      if (mounted.current) drop("starting");
+      fail(err);
       throw err;
     }
   }
@@ -132,13 +170,8 @@ export function useNewSession({ top, push, replaceTop, drop, setGuard }: PhoneNa
   }
 
   return {
-    draft, card, busy, error, started, run, opened, hold,
+    draft, card, busy, opening, error, started, run, opened, hold, openCard,
     edit: save,
-    // It may be run from there, so a later start must not reuse it.
-    openCard: (opened) => {
-      clear();
-      push({ kind: "card", ...opened });
-    },
     openStarted: () => {
       if (started === null) return;
       push({ kind: "session", session: started });

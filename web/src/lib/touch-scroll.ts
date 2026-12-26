@@ -13,7 +13,7 @@
 // xterm flips `handleMouseWheel` on the scrollable element whenever the app's mouse protocol changes,
 // so exactly ONE of those two consumes the event — same as on desktop. That means this module needs no
 // knowledge of which mode a pane is in: a plain shell scrolls its scrollback, and a mouse-reporting TUI
-// (Claude Code's, see SessionModal) scrolls its own view.
+// (Claude Code's, see terminal-setup.ts) scrolls its own view.
 //
 // No inertia: a flick stops when the finger lifts. Deliberate — momentum would need its own animation
 // loop, and the drag itself is 1:1 with the content, which is what makes a terminal readable on a phone.

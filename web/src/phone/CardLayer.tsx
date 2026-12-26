@@ -5,6 +5,7 @@ import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
 import type { PhoneData } from "./use-phone-data";
 import type { Layer, PhoneNav } from "./use-phone-nav";
 import { CardDialog } from "../components/CardDialog";
+import { linkOnPane } from "../lib/session-live";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 
 const noop = (): void => undefined;
@@ -109,11 +110,15 @@ export function CardLayer({ layer, data, nav }: Props): JSX.Element {
           // The task list may not carry a session spawned a moment ago.
           const link = spawned.current !== null && same(spawned.current)
             ? spawned.current
-            : tasks.find((t) => t.id === taskId)?.sessions.find(same);
-          // In place: a history entry added after an await may be skipped by Back.
-          (!keepCard && top() === layer ? replaceTop : push)({ kind: "session", session: {
+            : linkOnPane(tasks.find((t) => t.id === taskId)?.sessions ?? [], env, paneId, null);
+          const next: Layer = { kind: "session", session: {
             env, paneId, sessionId: link?.sessionId ?? null, boardId, taskId, title, awaitAgent,
-          } });
+          } };
+          if (keepCard || top() !== layer) { push(next); return; }
+          // One terminal at most: two attaches to a pane fight for it.
+          for (const l of nav.layers) if (l.kind === "session") remove(l);
+          // In place: a history entry added after an await may be skipped by Back.
+          replaceTop(next);
         }}
         onSpawned={(link) => { spawned.current = link; }}
         onClose={close}
