@@ -202,9 +202,24 @@ describe("CardDialog — a status held for the question", () => {
   it("is clean once the held move is written", async () => {
     const { onDirtyChange, onClose } = await failedLaunchWithMove();
     fireEvent.click(screen.getByRole("button", { name: "Move only" }));
-    await waitFor(() => { expect(screen.queryByText("Move to Done?")).toBeNull(); });
-    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    await waitFor(() => { expect(onDirtyChange).toHaveBeenLastCalledWith(false); });
+    expect(screen.queryByText("Move to Done?")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("CardDialog — a full-screen save sends only what changed", () => {
+  it("leaves out the fields as opened, and sends nothing once they are written", async () => {
+    const update = vi.spyOn(api.tasks, "update").mockResolvedValue({ ...makeTask(), sessions: [] });
+    const spawn = vi.spyOn(api.tasks, "spawn").mockRejectedValue(new Error("spawn refused"));
+    spawnReady();
+    renderDialog(makeTask(), { fullScreen: true });
+    retitle();
+    await launch();
+    await screen.findByText("spawn refused");
+    await launch();
+    await waitFor(() => { expect(spawn).toHaveBeenCalledTimes(2); });
+    expect(update.mock.calls).toEqual([["b1", "t1", { title: "New title" }]]);
   });
 });
 

@@ -6,6 +6,13 @@ import { vi } from "vitest";
 
 export const PHONE_QUERY = "(max-width: 639px), (pointer: coarse) and (max-height: 500px)";
 
+/** Back, settled once the browser has delivered it; anything it sets off is left to `waitFor`. */
+export const back = (): Promise<void> => act(async () => {
+  const popped = new Promise<void>((r) => { window.addEventListener("popstate", () => { r(); }, { once: true }); });
+  window.history.back();
+  await popped;
+});
+
 export function fakeMatchMedia(phone: boolean): { set: (next: boolean) => void } {
   let matches = phone;
   const listeners = new Set<() => void>();

@@ -51,6 +51,12 @@ describe("Board", () => {
     expect(titles()).toEqual(["chop"]);
   });
 
+  it("shows a card with an unknown status in the default column", async () => {
+    await openBoard(kitchen([...TASKS, { ...task("t4", "stray"), status: "gone" }]));
+    click(/^Todo/);
+    expect(titles()).toEqual(["chop", "stray"]);
+  });
+
   it("returns to the column last viewed", async () => {
     await openBoard(kitchen(TASKS));
     click(/^Done/);

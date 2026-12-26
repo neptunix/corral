@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readBoard, rememberBoard } from "../web/src/lib/column-pick";
+import { BOARD_KEYS, readBoard, rememberBoard } from "../web/src/lib/column-pick";
 import {
-  EMPTY_NEW_FORM, clearNewForm, readNewBoard, readNewForm, rememberNewBoard, writeNewForm,
+  EMPTY_NEW_FORM, clearNewForm, readNewForm, writeNewForm,
 } from "../web/src/lib/new-form-store";
 
 afterEach(() => { window.sessionStorage.clear(); window.localStorage.clear(); vi.restoreAllMocks(); });
@@ -29,12 +29,11 @@ describe("new form store", () => {
   });
 
   it("remembers the board of New and of Board on this device", () => {
-    expect([readNewBoard(), readBoard()]).toEqual([null, null]);
-    rememberNewBoard("b2");
-    rememberBoard("b3");
-    expect([readNewBoard(), readBoard()]).toEqual(["b2", "b3"]);
-    window.localStorage.setItem("corral.phone.board", "{");
-    expect(readBoard()).toBeNull();
+    const read = () => [readBoard(BOARD_KEYS.newCard), readBoard(BOARD_KEYS.viewed)];
+    expect(read()).toEqual([null, null]);
+    rememberBoard(BOARD_KEYS.newCard, "b2");
+    rememberBoard(BOARD_KEYS.viewed, "b3");
+    expect(read()).toEqual(["b2", "b3"]);
   });
 
   it("never throws where storage is denied", () => {
@@ -42,7 +41,7 @@ describe("new form store", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(deny);
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(deny);
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(deny);
-    expect(() => { writeNewForm(filled); clearNewForm(); rememberNewBoard("b"); rememberBoard("b"); }).not.toThrow();
-    expect([readNewForm(), readNewBoard(), readBoard()]).toEqual([EMPTY_NEW_FORM, null, null]);
+    expect(() => { writeNewForm(filled); clearNewForm(); rememberBoard("k", "b"); }).not.toThrow();
+    expect([readNewForm(), readBoard("k")]).toEqual([EMPTY_NEW_FORM, null]);
   });
 });

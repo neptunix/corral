@@ -27,7 +27,7 @@ export function RestoreLayer({ layer, data, nav }: Props): JSX.Element {
     return () => { cancelled = true; };
   }, [env, sessionId]);
 
-  const { setGuard, pop, push } = nav;
+  const { setGuard, pop, replaceTop } = nav;
   useEffect(() => {
     setGuard(() => !busy.current);
     return () => { setGuard(null); };
@@ -47,8 +47,9 @@ export function RestoreLayer({ layer, data, nav }: Props): JSX.Element {
   // The dialog closes itself on success, so the terminal replaces it here.
   function close(): void {
     setGuard(null);
-    pop();
-    if (restored.current !== null) push({ kind: "session", session: restored.current });
+    // In place: a history entry added after an await may be skipped by Back.
+    if (restored.current !== null) replaceTop({ kind: "session", session: restored.current });
+    else pop();
   }
 
   return (

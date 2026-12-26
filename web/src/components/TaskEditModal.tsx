@@ -6,6 +6,7 @@ import { SpawnFields } from "./SpawnFields";
 import { TaskLogTab } from "./TaskLogTab";
 import type { SpawnRequestBody } from "../lib/api";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
+import type { TaskPatch } from "../lib/use-card-actions";
 import type { LaunchMode, SpawnEnvOption } from "../lib/use-spawn-form";
 import { EMPTY_DESCRIPTION_WARNING, useSpawnForm } from "../lib/use-spawn-form";
 import { useVisualViewport } from "../lib/use-visual-viewport";
@@ -17,7 +18,8 @@ interface Props {
   readonly envs: readonly SpawnEnvOption[];
   // Rejects on a server refusal so handleSave can keep the modal open and show the message, instead
   // of closing on a failure it never saw (mirrors BoardSettingsModal's onSave contract).
-  readonly onSave: (patch: Partial<Pick<EnrichedTask, "title" | "description" | "status" | "priority">>) => Promise<void>;
+  // Full screen sends only the fields that differ from `before`, the card as last written.
+  readonly onSave: (patch: TaskPatch, before?: EnrichedTask) => Promise<void>;
   // Same reject-on-refusal contract as onSave.
   readonly onDelete: () => Promise<void>;
   readonly onSpawn: (body: SpawnRequestBody) => Promise<SessionLink>;
@@ -61,7 +63,7 @@ export function TaskEditModal({
   const [tab, setTab] = useState<Tab>(initialTab ?? "task");
   // Edits are measured against the card as opened, not the live prop: a session rewriting the card
   // underneath must not make an untouched form look dirty and get the stale copy saved on launch.
-  const [opened] = useState(task);
+  const [opened, setOpened] = useState(task);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
   const [priority, setPriority] = useState<Priority>(task.priority);
@@ -90,8 +92,9 @@ export function TaskEditModal({
     defaultPresetId: extraPreset?.id ?? board.defaultSpawnPresetId,
     onSpawn,
     onSpawned: (link, mode) => {
-      finish();
+      // Before closing, so a phone can swap this card for the terminal in place.
       if (mode === "open") onOpenSession(link.env, link.paneId, true, title.trim());
+      finish();
     },
   });
 
@@ -108,6 +111,21 @@ export function TaskEditModal({
     || status !== saved.status
     || priority !== saved.priority;
   const busy = saving || deleting || moving || spawn.spawning;
+
+  // An untouched phone form follows the card; it may have opened from an older copy.
+  const [seen, setSeen] = useState(task);
+  if (fullScreen && (task.title !== seen.title || task.description !== seen.description
+    || task.status !== seen.status || task.priority !== seen.priority)) {
+    setSeen(task);
+    if (!unsaved && !busy) {
+      setOpened(task);
+      setSaved(task);
+      setTitle(task.title);
+      setDescription(task.description);
+      setStatus(task.status);
+      setPriority(task.priority);
+    }
+  }
 
   useEffect(() => {
     if (movedTo !== null) setSaved((s) => ({ ...s, status: movedTo }));
@@ -158,9 +176,15 @@ export function TaskEditModal({
     setTaskError(null);
     setSaving(true);
     try {
-      const patch = { title: title.trim(), description, status, priority };
-      await onSave(patch);
-      setSaved({ ...saved, ...patch, status: isStatusHeld?.() === true ? saved.status : patch.status });
+      const patch: TaskPatch = !fullScreen ? { title: title.trim(), description, status, priority } : {
+        ...(title.trim() === saved.title.trim() ? {} : { title: title.trim() }),
+        ...(description === saved.description ? {} : { description }),
+        ...(status === saved.status ? {} : { status }),
+        ...(priority === saved.priority ? {} : { priority }),
+      };
+      if (Object.keys(patch).length === 0) return true;
+      await (fullScreen ? onSave(patch, saved) : onSave(patch));
+      setSaved({ ...saved, ...patch, ...(isStatusHeld?.() === true ? { status: saved.status } : {}) });
       return true;
     } catch (err) {
       setTaskError(err instanceof Error ? err.message : String(err));
@@ -328,7 +352,7 @@ export function TaskEditModal({
                 </button>
               )}
               {tab === "run" && (
-                <div className={`flex rounded bg-success text-success-foreground ${launching || !spawn.canSpawn ? "opacity-50" : ""}`}>
+                <div className={`flex rounded bg-success text-success-foreground ${launching || moving || !spawn.canSpawn ? "opacity-50" : ""}`}>
                   <button onClick={() => { void handleLaunch("open"); }} disabled={launching || moving || !spawn.canSpawn}
                     className="rounded-l px-4 py-2 text-sm enabled:hover:bg-black/10">
                     {saving ? "Saving…" : spawn.spawning ? "Starting…" : "Run Claude"}

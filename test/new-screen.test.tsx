@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, globalState, link, task } from "./fixtures/phone";
+import { back, boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, globalState, link, task } from "./fixtures/phone";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 
@@ -97,7 +97,6 @@ const choice = (label: string): HTMLSelectElement => {
   return el;
 };
 const settle = () => act(async () => { await new Promise<void>((r) => { setTimeout(r, 30); }); });
-const back = () => act(async () => { window.history.back(); await new Promise<void>((r) => { setTimeout(r, 30); }); });
 const ready = () => waitFor(() => { expect(choice("Where it runs").value).toBe("new:recipes-app"); });
 
 async function openNew(): Promise<void> {
@@ -192,7 +191,7 @@ describe("New: what is sent", () => {
 describe("New: which board", () => {
   it("falls back to the board last viewed, and ignores a remembered one that is gone", async () => {
     window.localStorage.setItem("corral.phone.new-board", "deleted");
-    window.localStorage.setItem("corral.phone.board", JSON.stringify("b2"));
+    window.localStorage.setItem("corral.phone.board", "b2");
     serve();
     await openNew();
     expect(valueOf("Board")).toBe("b2");
@@ -206,7 +205,7 @@ describe("New: which board", () => {
     fireEvent.click(screen.getByRole("heading", { level: 1 }).querySelector("button")!);
     click("Garden");
     await settle();
-    expect(window.localStorage.getItem("corral.phone.board")).toBe(JSON.stringify("b2"));
+    expect(window.localStorage.getItem("corral.phone.board")).toBe("b2");
   });
 });
 
@@ -300,8 +299,7 @@ describe("New: a failed start", () => {
     await ready();
     server.spawn = () => ok(spawned);
     server.writes.length = 0;
-    click("Start");
-    await settle();
+    await retry();
     expect(methods(server)).toEqual(["PATCH /api/boards/b1/tasks/t1", "POST /api/boards/b1/tasks/t1/spawn"]);
   });
 
@@ -377,8 +375,7 @@ describe("New: while a start is in flight", () => {
     const depth = () => z.object({ corralDepth: z.number() }).safeParse(window.history.state).data?.corralDepth ?? 0;
     expect(depth()).toBe(1);
     await back();
-    await settle();
-    expect(depth()).toBe(1);
+    await waitFor(() => { expect(depth()).toBe(1); });
     await spawning.release({ status: 500, body: { error: { code: "spawn_error", message: "no herdr" } } });
     await settle();
     expect(depth()).toBe(0);
@@ -419,7 +416,12 @@ describe("New: while a start is in flight", () => {
 const pick = (name: string, value: string) => { fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } }); };
 const picked = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name }).selectedOptions[0]?.textContent;
 const alert = () => screen.getByRole("alert").textContent;
-const retry = async (): Promise<void> => { click("Start"); await settle(); };
+const retry = async (): Promise<void> => {
+  // The places are read again each time the screen mounts.
+  await waitFor(() => { expect(start().disabled).toBe(false); });
+  click("Start");
+  await settle();
+};
 const reload = async (): Promise<void> => { cleanup(); window.history.replaceState(null, ""); await openNew(); };
 
 describe("New: the board stays", () => {

@@ -2,6 +2,9 @@ import type { JSX, ReactNode } from "react";
 
 const BUTTON = "relative flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground";
 
+/** A layer over the whole screen. */
+export const SCREEN = "fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-foreground";
+
 export interface MoreMarks {
   readonly waiting: boolean;
   readonly problems: boolean;

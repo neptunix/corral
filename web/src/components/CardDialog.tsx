@@ -18,7 +18,8 @@ interface Props {
   readonly onChanged: () => void;
   readonly onMarkOptimistic: (key: string, state: OptimisticState) => void;
   readonly onClearOptimistic: (key: string) => void;
-  readonly onOpenSession: (env: string, paneId: string, awaitAgent?: boolean, title?: string) => void;
+  // `keepCard`: the card still has a question to answer.
+  readonly onOpenSession: (env: string, paneId: string, awaitAgent?: boolean, title?: string, keepCard?: boolean) => void;
   // The spawn reply, before `onOpenSession` for it.
   readonly onSpawned?: (link: SessionLink) => void;
   // Fires only once nothing in the dialog is left to answer.
@@ -61,7 +62,7 @@ export function CardDialog({
           board={board}
           envs={Object.entries(envs).map(([id, e]) => ({ id, label: e.label ?? id, reachable: e.reachable }))}
           // Reset, so a second move to the same column is news again.
-          onSave={(patch) => { setMovedTo(null); return actions.save(opened, patch); }}
+          onSave={(patch, before) => { setMovedTo(null); return actions.save(before ?? opened, patch); }}
           onDelete={() => actions.remove(opened)}
           onSpawn={async (body) => {
             const link = await api.tasks.spawn(board.id, opened.id, body);
@@ -69,7 +70,9 @@ export function CardDialog({
             onChanged();
             return link;
           }}
-          onOpenSession={onOpenSession}
+          onOpenSession={(env, paneId, awaitAgent, title) => {
+            onOpenSession(env, paneId, awaitAgent, title, actions.hasPendingMove());
+          }}
           boards={boards}
           onMove={async (toBoardId) => {
             await api.tasks.move(board.id, opened.id, toBoardId);

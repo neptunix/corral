@@ -44,6 +44,16 @@ describe("phone frame", () => {
     expect(within(tab(/Recent/)).getByLabelText("3 waiting").textContent).toBe("3");
   });
 
+  it("updates the Recent badge while Board is open", () => {
+    fakeBackend({ boards: [boardFrame("b1", "Kitchen")] });
+    app();
+    fireEvent.click(tab(/Board/));
+    emit(boardState("b1", "Kitchen", [], { waitingByBoard: {} }));
+    expect(within(tab(/Recent/)).queryByLabelText(/waiting/)).toBeNull();
+    emit(boardState("b1", "Kitchen", [], { waitingByBoard: { b2: 1 } }));
+    expect(within(tab(/Recent/)).getByLabelText("1 waiting")).toBeTruthy();
+  });
+
   it("marks More red for a waiting unassigned session and amber for Health problems", () => {
     fakeBackend();
     app();

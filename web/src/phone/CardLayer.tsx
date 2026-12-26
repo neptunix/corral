@@ -1,13 +1,12 @@
 import type { SessionLink } from "@shared/board-schema";
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 
-import { PhoneHeader, StreamNotice } from "./PhoneHeader";
+import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
 import type { PhoneData } from "./use-phone-data";
 import type { Layer, PhoneNav } from "./use-phone-nav";
 import { CardDialog } from "../components/CardDialog";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 
-const SCREEN = "fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-foreground";
 const noop = (): void => undefined;
 const GONE = "This card is no longer on this board.";
 
@@ -55,7 +54,7 @@ export function CardLayer({ layer, data, nav }: Props): JSX.Element {
   const onDirty = useCallback((next: boolean): void => { dirtyRef.current = next; setDirty(next); }, []);
   const spawned = useRef<SessionLink | null>(null);
 
-  const { setGuard, pop, push, remove } = nav;
+  const { setGuard, pop, push, remove, top, replaceTop } = nav;
   useEffect(() => {
     setGuard(() => {
       if (busyRef.current) return false;
@@ -105,13 +104,14 @@ export function CardLayer({ layer, data, nav }: Props): JSX.Element {
         onChanged={data.refresh}
         onMarkOptimistic={noop}
         onClearOptimistic={noop}
-        onOpenSession={(env, paneId, awaitAgent = false, title = "") => {
+        onOpenSession={(env, paneId, awaitAgent = false, title = "", keepCard = false) => {
           const same = (s: SessionLink): boolean => s.env === env && s.paneId === paneId;
           // The task list may not carry a session spawned a moment ago.
           const link = spawned.current !== null && same(spawned.current)
             ? spawned.current
             : tasks.find((t) => t.id === taskId)?.sessions.find(same);
-          push({ kind: "session", session: {
+          // In place: a history entry added after an await may be skipped by Back.
+          (!keepCard && top() === layer ? replaceTop : push)({ kind: "session", session: {
             env, paneId, sessionId: link?.sessionId ?? null, boardId, taskId, title, awaitAgent,
           } });
         }}

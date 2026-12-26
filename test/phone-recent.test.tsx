@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  boardFrame, boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, stream, task,
+  back, boardFrame, boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, stream, task,
 } from "./fixtures/phone";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { api, ApiError } from "../web/src/lib/api";
@@ -26,11 +26,6 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resto
 
 const app = () => render(<StrictMode><ThemeProvider><PhoneApp /></ThemeProvider></StrictMode>);
 const click = (name: string | RegExp) => { fireEvent.click(screen.getByRole("button", { name })); };
-const back = async (): Promise<void> => { await act(async () => {
-  window.history.back();
-  await new Promise<void>((r) => { setTimeout(r, 30); });
-}); };
-
 const closed = (paneId: string): EnrichedSessionLink => {
   const base = link(paneId);
   return { ...base, live: base.live === null ? null : { ...base.live, detached: true, status: "unknown" } };
@@ -219,9 +214,14 @@ describe("Restore on a phone", () => {
     await back();
     expect(screen.getByRole("button", { name: "Restoring…" })).toBeTruthy();
     expect(screen.queryByTestId("terminal")).toBeNull();
+    // The refused Back is still being undone.
+    await waitFor(() => { expect(window.history.state).toEqual({ corralDepth: 1 }); });
+    const moved = vi.spyOn(window.history, "go");
+    const pushed = vi.spyOn(window.history, "pushState");
     await act(async () => { finish(RESUMED); await Promise.resolve(); });
     await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p9|soup|true"); });
     expect(screen.queryByText("Session ended")).toBeNull();
+    expect([moved.mock.calls, pushed.mock.calls]).toEqual([[], []]);
   });
 
   it("keeps a refusal on screen with Retry", async () => {
@@ -235,7 +235,7 @@ describe("Restore on a phone", () => {
   it("closes on Back before a restore starts", async () => {
     openRestore();
     await back();
-    expect(screen.queryByText("Session ended")).toBeNull();
+    await waitFor(() => { expect(screen.queryByText("Session ended")).toBeNull(); });
   });
 });
 
@@ -270,13 +270,15 @@ describe("card on a phone", () => {
     click("Back");
     click("Discard");
     await waitFor(() => { expect(screen.queryByText("Edit task")).toBeNull(); });
+    // Its history entry goes later, and must not land in the next test.
+    await waitFor(() => { expect(window.history.state).toBeNull(); });
     expect(confirm).not.toHaveBeenCalled();
   });
 
   it("closes on Back without a question when nothing changed", async () => {
     await openCard();
     await back();
-    expect(screen.queryByText("Edit task")).toBeNull();
+    await waitFor(() => { expect(screen.queryByText("Edit task")).toBeNull(); });
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -295,22 +297,45 @@ describe("card on a phone", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("hands over to the terminal when a session is started from the card", async () => {
+  it("hands over to the terminal without a new history entry when a session is started from the card", async () => {
     vi.spyOn(api.envs, "spawnTargets").mockResolvedValue({ spaces: [{ workspaceId: "w1", label: "app" }], repos: [] });
     vi.spyOn(api.tasks, "spawn").mockResolvedValue({ ...RESUMED, sessionId: null, idempotent: false });
     await openCard();
     fireEvent.click(screen.getByRole("tab", { name: "▶ Run Claude" }));
     const run = screen.getByRole("button", { name: "Run Claude" });
     await waitFor(() => { expect(run.hasAttribute("disabled")).toBe(false); });
+    const moved = vi.spyOn(window.history, "go");
+    const pushed = vi.spyOn(window.history, "pushState");
     fireEvent.click(run);
     await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p9|soup|true"); });
     expect(screen.queryByText("Edit task")).toBeNull();
-    // The card's history entry is swapped for the terminal's asynchronously.
-    await waitFor(() => { expect(window.history.state).toEqual({ corralDepth: 1 }); });
-    await act(() => new Promise<void>((r) => { setTimeout(r, 30); }));
+    expect([moved.mock.calls, pushed.mock.calls]).toEqual([[], []]);
     await back();
-    expect(screen.queryByTestId("terminal")).toBeNull();
+    await waitFor(() => { expect(screen.queryByTestId("terminal")).toBeNull(); });
     expect(screen.getByRole("heading", { level: 1, name: "Recent" })).toBeTruthy();
+  });
+
+  it("keeps the card under the terminal while the closed-column question is open", async () => {
+    vi.spyOn(api.envs, "spawnTargets").mockResolvedValue({ spaces: [{ workspaceId: "w1", label: "app" }], repos: [] });
+    vi.spyOn(api.tasks, "spawn").mockResolvedValue({ ...RESUMED, sessionId: null, idempotent: false });
+    vi.spyOn(api.tasks, "update").mockResolvedValue({ ...soup(), sessions: [] });
+    const kitchen = boardFrame("b1", "Kitchen");
+    fakeBackend({ boards: [{ ...kitchen, columns: [...kitchen.columns, { id: "done", label: "Done", type: "closed" }] }] });
+    app();
+    await act(() => Promise.resolve());
+    show([card("b1", soup())]);
+    click("soup");
+    await screen.findByText("Edit task");
+    fireEvent.change(screen.getByDisplayValue("Todo"), { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("tab", { name: "▶ Run Claude" }));
+    const run = screen.getByRole("button", { name: "Run Claude" });
+    await waitFor(() => { expect(run.hasAttribute("disabled")).toBe(false); });
+    fireEvent.click(run);
+    await screen.findByTestId("terminal");
+    await waitFor(() => { expect(window.history.state).toEqual({ corralDepth: 2 }); });
+    await back();
+    await waitFor(() => { expect(screen.queryByTestId("terminal")).toBeNull(); });
+    expect(screen.getByText("Move to Done?")).toBeTruthy();
   });
 
   it("says so when the card left its board", async () => {

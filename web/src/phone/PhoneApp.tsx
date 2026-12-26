@@ -13,7 +13,7 @@ import { usePhoneData } from "./use-phone-data";
 import { usePhoneNav, type Layer, type PhoneScreen } from "./use-phone-nav";
 import { FinishedKeysContext } from "../components/AttentionMarks";
 import { countStates, documentTitle, finishedKeys } from "../lib/attention";
-import { readBoard, rememberBoard } from "../lib/column-pick";
+import { BOARD_KEYS, readBoard, rememberBoard } from "../lib/column-pick";
 import { badgeCount, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
 import { useVisualViewport } from "../lib/use-visual-viewport";
 import { overlayStyle } from "../lib/visual-viewport";
@@ -28,7 +28,7 @@ function streamBoard(layers: readonly Layer[], shown: string | null): string | n
 
 export function PhoneApp(): JSX.Element {
   const nav = usePhoneNav();
-  const [chosen, setChosen] = useState(readBoard);
+  const [chosen, setChosen] = useState(() => readBoard(BOARD_KEYS.viewed));
   const [boardId, setBoardId] = useState<string | null>(null);
   const shownBoard = nav.screen === "board" ? boardId : null;
   const data = usePhoneData(streamBoard(nav.layers, shownBoard));
@@ -101,7 +101,7 @@ export function PhoneApp(): JSX.Element {
         <BottomBar screen={nav.screen} waiting={waiting} onSelect={select} />
         <PhoneLayers nav={nav} data={data} waiting={unassignedWaiting} problems={problems}
                      diagnostics={held} onDiagnostics={setHeld}
-                     board={boardId} onPickBoard={(id) => { rememberBoard(id); setChosen(id); }} />
+                     board={boardId} onPickBoard={(id) => { rememberBoard(BOARD_KEYS.viewed, id); setChosen(id); }} />
       </div>
     </FinishedKeysContext.Provider>
   );

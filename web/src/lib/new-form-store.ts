@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 const FORM_KEY = "corral.phone.new";
-const BOARD_KEY = "corral.phone.new-board";
 
 const NewFormSchema = z.object({
   title: z.string(),
@@ -40,21 +39,5 @@ export function clearNewForm(): void {
     window.sessionStorage.removeItem(FORM_KEY);
   } catch {
     // Denied.
-  }
-}
-
-export function readNewBoard(): string | null {
-  try {
-    return window.localStorage.getItem(BOARD_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function rememberNewBoard(boardId: string): void {
-  try {
-    window.localStorage.setItem(BOARD_KEY, boardId);
-  } catch {
-    // Denied or full.
   }
 }

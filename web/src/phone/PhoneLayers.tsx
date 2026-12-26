@@ -5,7 +5,7 @@ import { BoardList } from "./BoardScreen";
 import { CardLayer } from "./CardLayer";
 import { MoreMenu } from "./MoreMenu";
 import { MoreScreens, type MoreScreen } from "./MoreScreens";
-import { PhoneHeader, StreamNotice } from "./PhoneHeader";
+import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
 import { RestoreLayer } from "./RestoreLayer";
 import type { PhoneData } from "./use-phone-data";
 import type { Layer, OpenSession, PhoneNav } from "./use-phone-nav";
@@ -68,8 +68,7 @@ export function PhoneLayers({
         if (layer.kind === "restore") return <RestoreLayer key={key} layer={layer} data={data} nav={nav} />;
         const title = layer.kind === "more" ? "More" : layer.kind === "boards" ? "Boards" : TITLES[layer.kind];
         return (
-          <section key={key}
-                   className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-foreground">
+          <section key={key} className={SCREEN}>
             <PhoneHeader title={title} onBack={nav.pop} />
             <StreamNotice streamDown={data.streamDown} />
             {layer.kind === "more" ? <MoreMenu waiting={waiting} problems={problems} onOpen={nav.push} />

@@ -76,9 +76,9 @@ export function useCardActions({ board, tasks, onChanged, onMarkOptimistic, onCl
     };
   }
 
-  // `task` is the card as the edit began; rejects on a server refusal.
+  // `task` is the card as last written; rejects on a server refusal.
   async function save(task: EnrichedTask, patch: TaskPatch): Promise<void> {
-    // Editors submit every field, so only a changed status asks.
+    // Only a changed status asks.
     const pending = patch.status !== undefined && patch.status !== task.status
       ? moveNeedingConfirmation(task.id, patch.status)
       : null;

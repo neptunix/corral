@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { EnrichedSessionLink, EnrichedTask, SessionLink } from "@shared/board-schema";
+import type { BoardState, EnrichedSessionLink, EnrichedTask, SessionLink } from "@shared/board-schema";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +41,30 @@ async function openCard(): Promise<Backend> {
   return backend;
 }
 const retitle = (to = "stew"): void => { fireEvent.change(screen.getByDisplayValue("soup"), { target: { value: to } }); };
+
+describe("a card opened from an old Recent copy", () => {
+  const written = (): BoardState => boardState("b1", "Kitchen", [{ ...soup(), description: "written by the session" }]);
+  const urgent = () => { click("P1"); };
+
+  it.each([
+    ["before", [() => { emit(written()); }, urgent]],
+    ["after", [urgent, () => { emit(written()); }]],
+  ] as const)("saves only the priority when the newer card arrives %s the edit", async (_, steps) => {
+    const update = vi.spyOn(api.tasks, "update").mockResolvedValue({ ...soup(), sessions: [] });
+    await openCard();
+    for (const step of steps) step();
+    click("Save");
+    await waitFor(() => { expect(screen.queryByText("Edit task")).toBeNull(); });
+    expect(update.mock.calls).toEqual([["b1", "t1", { priority: "p1" }]]);
+  });
+
+  it("shows the newer text while untouched", async () => {
+    await openCard();
+    emit(written());
+    expect(screen.getByDisplayValue("written by the session")).toBeTruthy();
+    expect(screen.getByText("no changes")).toBeTruthy();
+  });
+});
 
 describe("a card that leaves its board", () => {
   it("keeps a dirty editor, with a notice", async () => {
@@ -84,6 +108,7 @@ describe("a board move in flight", () => {
     await act(() => Promise.resolve());
     expect(locked("Run Claude")).toBe(true);
     expect(locked("Run in background")).toBe(true);
+    expect(screen.getByRole("button", { name: "Run Claude" }).parentElement?.className).toContain("opacity-50");
     fireEvent.click(screen.getByRole("tab", { name: "Task" }));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByText("Edit task")).toBeTruthy();
@@ -102,12 +127,12 @@ describe("a session started from the card", () => {
   it("opens under the session id of the spawn reply", async () => {
     vi.spyOn(api.envs, "spawnTargets").mockResolvedValue({ spaces: [{ workspaceId: "w1", label: "app" }], repos: [] });
     vi.spyOn(api.tasks, "spawn").mockResolvedValue(SPAWNED);
-    const push = vi.fn();
+    const opened = vi.fn();
     const spy = vi.spyOn(phoneNav, "usePhoneNav");
     const real = spy.getMockImplementation() ?? actualNav;
     spy.mockImplementation(() => {
       const nav = real();
-      return { ...nav, push: (layer) => { push(layer); nav.push(layer); } };
+      return { ...nav, replaceTop: (layer) => { opened(layer); nav.replaceTop(layer); } };
     });
     await openCard();
     fireEvent.click(screen.getByRole("tab", { name: "▶ Run Claude" }));
@@ -115,7 +140,7 @@ describe("a session started from the card", () => {
     await waitFor(() => { expect(run.hasAttribute("disabled")).toBe(false); });
     fireEvent.click(run);
     await waitFor(() => { expect(screen.getByTestId("terminal").textContent).toBe("p9|true"); });
-    expect(push).toHaveBeenLastCalledWith({ kind: "session", session: expect.objectContaining({ sessionId: "sid-new" }) });
+    expect(opened).toHaveBeenLastCalledWith({ kind: "session", session: expect.objectContaining({ sessionId: "sid-new" }) });
   });
 });
 

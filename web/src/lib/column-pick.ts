@@ -32,20 +32,19 @@ export function rememberColumn(boardId: string, columnId: string): void {
   }
 }
 
-const BOARD_KEY = "corral.phone.board";
+export const BOARD_KEYS = { viewed: "corral.phone.board", newCard: "corral.phone.new-board" } as const;
 
-export function readBoard(): string | null {
+export function readBoard(key: string): string | null {
   try {
-    const parsed = z.string().safeParse(JSON.parse(window.localStorage.getItem(BOARD_KEY) ?? "null"));
-    return parsed.success ? parsed.data : null;
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function rememberBoard(boardId: string): void {
+export function rememberBoard(key: string, boardId: string): void {
   try {
-    window.localStorage.setItem(BOARD_KEY, JSON.stringify(boardId));
+    window.localStorage.setItem(key, boardId);
   } catch {
     // Denied storage only loses the memory.
   }

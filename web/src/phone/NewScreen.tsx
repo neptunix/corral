@@ -5,7 +5,7 @@ import { taskBrief, type NewSession } from "./use-new-session";
 import type { PhoneData } from "./use-phone-data";
 import type { Layer } from "./use-phone-nav";
 import { EnvSelect, ModelSelect, RemoteControlToggle, StartCommandSelect, TargetSelect } from "../components/SpawnFields";
-import { readNewBoard, rememberNewBoard } from "../lib/new-form-store";
+import { BOARD_KEYS, readBoard, rememberBoard } from "../lib/column-pick";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 import { EMPTY_DESCRIPTION_WARNING, SEND_TASK, useSpawnForm, type SpawnEnvOption } from "../lib/use-spawn-form";
 
@@ -24,7 +24,7 @@ interface Props {
 
 export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element {
   const { draft, busy, edit } = session;
-  const [remembered] = useState(readNewBoard);
+  const [remembered] = useState(() => readBoard(BOARD_KEYS.newCard));
   const [options, setOptions] = useState(false);
   const find = (id: string | null): BoardFrame | undefined => data.boards.find((b) => b.id === id);
   // A card stays on the board it was made on, until that board is deleted.
@@ -56,7 +56,7 @@ export function NewScreen({ data, session, viewed, onPush }: Props): JSX.Element
         <div>
           <label htmlFor="new-board" className={LABEL}>Board</label>
           <select id="new-board" className={INPUT} value={board?.id ?? ""} disabled={busy || locked}
-                  onChange={(e) => { rememberNewBoard(e.target.value); edit({ boardId: e.target.value, command: null }); }}>
+                  onChange={(e) => { rememberBoard(BOARD_KEYS.newCard, e.target.value); edit({ boardId: e.target.value, command: null }); }}>
             {data.boards.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
         </div>
