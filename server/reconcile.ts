@@ -21,7 +21,7 @@ import type { Storage } from "./storage.ts";
 // concurrent writes on the same board, and the backfill is recomputed inside the mutex against the
 // freshly-read board so a concurrent edit can't be clobbered.
 //
-// Accepted: a null-sessionId link is backfilled by paneId; once it has an id, enrichTask resolves by that.
+// Accepted: a null-sessionId link is backfilled by paneId, so a pane reused before that (~30 s) persists the wrong id.
 
 // The name a stored link SHOULD carry, or null to leave it alone. Called from both the pre-scan and
 // the write callback rather than writing the condition twice, so the two cannot drift apart — and the

@@ -338,7 +338,13 @@ export function createApi(opts: {
     const boards = opts.storage?.getAllBoards();
     const index = buildLiveIndex(s.sessions);
     const attention = opts.poller.getAttention();
-    const base: GlobalState = { unassigned: buildUnassigned(boards, s), envs: s.envs, attention, accounts: aggregateAccounts(s.sessions), diagnostics: diagnosticsSnapshot() };
+    const base: GlobalState = {
+      unassigned: buildUnassigned(boards, s),
+      envs: s.envs,
+      attention,
+      accounts: aggregateAccounts(s.sessions),
+      diagnostics: diagnosticsSnapshot(),
+    };
     const frame = q.board === null ? base : {
       // `board` carries its own task list, so its logs must be stripped too.
       board: toBoardFrame(q.board),
