@@ -1,5 +1,5 @@
-/** README "Quick start": Node ≥ 20.11 — also `engines.node` in package.json. */
-export const NODE_MIN = "20.11";
+/** README "Quick start": Node ≥ 22.13 — also `engines.node` in package.json. */
+export const NODE_MIN = "22.13";
 /** README "Quick start": herdr ≥ 0.7.1. There is deliberately no upper bound — see the design. */
 export const HERDR_MIN = "0.7.1";
 /**

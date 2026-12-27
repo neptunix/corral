@@ -50,15 +50,15 @@ describe("compareSemver", () => {
 
 describe("node-version", () => {
   it("warns below the floor and names both versions", () => {
-    const c = nodeVersionCheck(deps({ nodeVersion: "20.9.0" }));
+    const c = nodeVersionCheck(deps({ nodeVersion: "22.12.0" }));
     expect(c.state).toBe("problem");
     expect(c.severity).toBe("warning");
-    expect(c.detail).toContain("20.11");
-    expect(c.detail).toContain("20.9.0");
+    expect(c.detail).toContain("22.13");
+    expect(c.detail).toContain("22.12.0");
   });
   it("is ok at or above the floor", () => {
-    expect(nodeVersionCheck(deps({ nodeVersion: "20.11.0" })).state).toBe("ok");
-    expect(nodeVersionCheck(deps({ nodeVersion: "22.3.1" })).state).toBe("ok");
+    expect(nodeVersionCheck(deps({ nodeVersion: "22.13.0" })).state).toBe("ok");
+    expect(nodeVersionCheck(deps({ nodeVersion: "24.1.0" })).state).toBe("ok");
   });
 });
 

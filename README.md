@@ -36,7 +36,7 @@ you work on, and lets you respond in place.
 
 ## Quick start
 
-Prerequisites: Node ≥ 20.11, [herdr ≥ 0.7.1](https://github.com/ogulcancelik/herdr) on this
+Prerequisites: Node ≥ 22.13, [herdr ≥ 0.7.1](https://github.com/ogulcancelik/herdr) on this
 machine (and on any remote box you add) — two features want more: corral sizing a spawned pane to
 your terminal panel needs herdr ≥ 0.8.0, and `headless_cols`/`headless_rows` need ≥ 0.8.2 (see
 [Upgrading herdr](#upgrading-herdr)) — Claude Code on every machine you spawn sessions on,
