@@ -3,9 +3,9 @@ import { checkKey } from "@shared/diagnostics-schema";
 import path from "node:path";
 import { z } from "zod";
 
-import type { CheckDeps } from "./deps.ts";
 import type { HerdrEnv } from "../../environments.ts";
 import type { TunnelStatus } from "../remote-mcp/status.ts";
+import type { CheckDeps } from "./deps.ts";
 
 const LOCAL_DOC = { anchor: "mcp-server", title: "MCP server" };
 const REMOTE_DOC = { anchor: "mcp-on-a-remote-environment", title: "MCP on a remote environment" };

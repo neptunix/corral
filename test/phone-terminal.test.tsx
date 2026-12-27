@@ -3,16 +3,16 @@ import type { EnrichedTask } from "@shared/board-schema";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { back, boardState, card, emit, fakeBackend, globalState, link, row, stream, task } from "./fixtures/phone";
-import {
-  PASTE, board, click, field, label, openTerminal, resetPhone, sendButton, settle, state, stubPhone, type, view, wake,
-} from "./fixtures/phone-terminal";
-import { type FakeViewport, FakeWebSocket, resizes, socket, terminal, written } from "./fixtures/terminal";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { api } from "../web/src/lib/api";
 import { RECONNECT_BASE_MS, RESUME_PROBE_MS } from "../web/src/lib/attach";
 import { draftKey, readDraft } from "../web/src/lib/message-draft";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
+import { back, boardState, card, emit, fakeBackend, globalState, link, row, stream, task } from "./fixtures/phone";
+import {
+  PASTE, board, click, field, label, openTerminal, resetPhone, sendButton, settle, state, stubPhone, type, view, wake,
+} from "./fixtures/phone-terminal";
+import { type FakeViewport, FakeWebSocket, resizes, socket, terminal, written } from "./fixtures/terminal";
 
 vi.mock("@xterm/xterm", async () => ({ Terminal: (await import("./fixtures/terminal")).FakeTerminal }));
 vi.mock("@xterm/addon-fit", async () => ({ FitAddon: (await import("./fixtures/terminal")).FakeFitAddon }));

@@ -14,15 +14,15 @@ import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { z } from "zod";
 
-import { CardDialog } from "./CardDialog";
-import { ClosedMoveQuestion } from "./ClosedMoveQuestion";
-import { TaskCard } from "./TaskCard";
-import type { Tab } from "./TaskEditModal";
 import { api } from "../lib/api";
 import type { OptimisticState } from "../lib/optimistic";
 import { liveSessionsIn } from "../lib/session-live";
 import { TONE_DOT, TONE_TEXT, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
 import { useCardActions } from "../lib/use-card-actions";
+import { CardDialog } from "./CardDialog";
+import { ClosedMoveQuestion } from "./ClosedMoveQuestion";
+import { TaskCard } from "./TaskCard";
+import type { Tab } from "./TaskEditModal";
 
 // Zod schemas for drag data (data.current is Record<string, any>). Only task/column drags remain —
 // session drag-to-attach (the old MiniPool) was removed; sessions attach via "Create task" now.

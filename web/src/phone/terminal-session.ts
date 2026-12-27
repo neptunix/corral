@@ -2,10 +2,10 @@ import type { EnrichedSessionLink } from "@shared/board-schema";
 import type { StatuslineData } from "@shared/schema";
 import type { SessionStateFields } from "@shared/session-state";
 
-import type { PhoneData } from "./use-phone-data";
-import type { OpenSession } from "./use-phone-nav";
 import { linkOnPane } from "../lib/session-live";
 import { isLiveLink } from "../lib/session-state";
+import type { PhoneData } from "./use-phone-data";
+import type { OpenSession } from "./use-phone-nav";
 
 interface TerminalSession {
   /** Null unless the server has confirmed it since the stream was last switched and the phone woke. */

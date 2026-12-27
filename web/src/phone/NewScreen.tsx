@@ -1,12 +1,12 @@
 import { presetLabel, type BoardFrame } from "@shared/board-schema";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 
-import { taskBrief, type NewSession } from "./use-new-session";
-import type { PhoneData } from "./use-phone-data";
 import { EnvSelect, ModelSelect, RemoteControlToggle, StartCommandSelect, TargetSelect } from "../components/SpawnFields";
 import { BOARD_KEYS, readBoard, rememberBoard } from "../lib/column-pick";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 import { EMPTY_DESCRIPTION_WARNING, SEND_TASK, useSpawnForm, type SpawnEnvOption } from "../lib/use-spawn-form";
+import { taskBrief, type NewSession } from "./use-new-session";
+import type { PhoneData } from "./use-phone-data";
 
 const LABEL = "mb-1 block text-xs text-muted-foreground";
 const INPUT = "w-full min-w-0 rounded border border-border bg-card px-3 py-2 text-foreground disabled:opacity-50";

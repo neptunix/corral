@@ -3,9 +3,6 @@ import type { EnrichedSessionLink, EnrichedTask } from "@shared/board-schema";
 import { useEffect, useState } from "react";
 import type { JSX } from "react";
 
-import { FinishedMark } from "./AttentionMarks";
-import { CloseSessionModal } from "./CloseSessionModal";
-import { RestoreSessionModal } from "./RestoreSessionModal";
 import { api } from "../lib/api";
 import { newSince, readLogSeen, seenKey } from "../lib/log-seen";
 import { CLOSING_STATUS, RESUMING_STATUS } from "../lib/optimistic";
@@ -14,6 +11,9 @@ import { TONE_DOT, isLiveLink, sessionLinkKey, sessionStateLabel, sessionStateTo
 import { foldable, sessionItems } from "../lib/session-tree";
 import type { SessionItem } from "../lib/session-tree";
 import { relativeTime } from "../lib/time";
+import { FinishedMark } from "./AttentionMarks";
+import { CloseSessionModal } from "./CloseSessionModal";
+import { RestoreSessionModal } from "./RestoreSessionModal";
 
 interface Props {
   readonly task: EnrichedTask;

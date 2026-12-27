@@ -6,8 +6,8 @@ import { ColumnTypeSchema, defaultColumnId, generateColumnId, generateSpawnPrese
 import type { CSSProperties, JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 
-import { StartCommandEditor } from "./StartCommandEditor";
 import { startCommandProblem } from "../lib/start-command";
+import { StartCommandEditor } from "./StartCommandEditor";
 
 interface Props {
   readonly board: BoardFrame;

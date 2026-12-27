@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 
-import { CloseCardSessionsModal } from "./CloseCardSessionsModal";
 import type { CardActions } from "../lib/use-card-actions";
+import { CloseCardSessionsModal } from "./CloseCardSessionsModal";
 
 interface Props {
   readonly actions: CardActions;

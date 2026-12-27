@@ -1,11 +1,11 @@
 import type { EnvState } from "@shared/schema";
 import type { JSX } from "react";
 
-import { AttentionBadges } from "./AttentionMarks";
-import { SessionCard } from "./SessionCard";
 import { countStates, type BoardAttentionEntry } from "../lib/attention";
 import { envLabel } from "../lib/env";
 import { parseKey } from "../lib/protocol";
+import { AttentionBadges } from "./AttentionMarks";
+import { SessionCard } from "./SessionCard";
 
 function formatAge(epochMs: number): string {
   const diffMs = Date.now() - epochMs;

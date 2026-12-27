@@ -4,16 +4,16 @@ import { computeRollup, emptyDiagnostics } from "@shared/diagnostics-schema";
 import type { AttentionMap, EnvState } from "@shared/schema";
 import { useEffect, useRef, useState, type JSX } from "react";
 
-import { AttentionFeed } from "./AttentionFeed";
-import { AttentionBadges } from "./AttentionMarks";
-import { GatewayPanel } from "./GatewayPanel";
-import { HealthPanel } from "./HealthPanel";
-import { PhoneIcon } from "./icons/phoneIcon";
 import { boardAttention, countStates } from "../lib/attention";
 import { badgeCount, buildFixPreset, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
 import { envLabel } from "../lib/env";
 import { PHASE_DOT, PHASE_WORD } from "../lib/gateway-view";
 import { useGateway } from "../lib/use-gateway";
+import { AttentionFeed } from "./AttentionFeed";
+import { AttentionBadges } from "./AttentionMarks";
+import { GatewayPanel } from "./GatewayPanel";
+import { HealthPanel } from "./HealthPanel";
+import { PhoneIcon } from "./icons/phoneIcon";
 
 type Open = "none" | "attention" | "health" | "gateway";
 

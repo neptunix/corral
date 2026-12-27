@@ -1,9 +1,9 @@
+import type { ExecFn } from "../../herdr.ts";
 import { buildManifest } from "./manifest.ts";
 import { buildRound2, buildRoundF, buildRoundT, PROBE_TOTAL_CAP_BYTES } from "./script.ts";
 import type { RemoteEnv, Round2Request, RoundSpec } from "./script.ts";
 import { parseWire } from "./wire.ts";
 import type { ParseResult, ProbeAnswer } from "./wire.ts";
-import type { ExecFn } from "../../herdr.ts";
 
 /** One SSH-probed environment's merged answers — Task 8's input for building a `FactSource`. */
 export interface ProbeFacts {

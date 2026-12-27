@@ -3,11 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ThemeProvider } from "../web/src/components/ThemeProvider";
+import { Root } from "../web/src/Root";
 import {
   boardFrame, boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, task,
 } from "./fixtures/phone";
-import { ThemeProvider } from "../web/src/components/ThemeProvider";
-import { Root } from "../web/src/Root";
 
 // Only the layout is under test; the terminal itself is covered by phone-terminal.test.tsx.
 vi.mock("@xterm/xterm", () => ({

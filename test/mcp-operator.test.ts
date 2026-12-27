@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CorralClient } from "../mcp/client.ts";
 import { createOperatorIdentity, isOperator } from "../mcp/identity.ts";
 import { OPERATOR_ORIENTATION } from "../mcp/orientation.ts";
-import { board, card, connect, link, row, SID, SID_B, snapshot, stub } from "./fixtures/operator.ts";
 import { fleetHandler } from "../mcp/tools/fleet.ts";
+import { board, card, connect, link, row, SID, SID_B, snapshot, stub } from "./fixtures/operator.ts";
 
 const TOOLS = [
   "corral_board_read", "corral_fleet", "corral_overview", "corral_session_close", "corral_session_read",

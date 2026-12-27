@@ -1,12 +1,12 @@
 import type { SessionLink } from "@shared/board-schema";
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 
-import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
-import type { PhoneData } from "./use-phone-data";
-import type { Layer, PhoneNav } from "./use-phone-nav";
 import { CardDialog } from "../components/CardDialog";
 import { linkOnPane } from "../lib/session-live";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
+import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
+import type { PhoneData } from "./use-phone-data";
+import type { Layer, PhoneNav } from "./use-phone-nav";
 
 const noop = (): void => undefined;
 const GONE = "This card is no longer on this board.";

@@ -1,15 +1,6 @@
 import { useCallback, useRef, useState, type JSX } from "react";
 import { flushSync } from "react-dom";
 
-import { MessagePanel } from "./MessagePanel";
-import { ModeButton, type InputMode } from "./ModeButton";
-import { usePanelLayout } from "./panel-layout";
-import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
-import { terminalSession } from "./terminal-session";
-import { TerminalMenu } from "./TerminalMenu";
-import { useDraft } from "./use-draft";
-import type { PhoneData } from "./use-phone-data";
-import type { Layer, PhoneNav } from "./use-phone-nav";
 import { KeyBar } from "../components/KeyBar";
 import { PastePrompt } from "../components/PastePrompt";
 import { contextLevelClass } from "../lib/level";
@@ -23,6 +14,15 @@ import { useClipboardPaste } from "../lib/use-clipboard-paste";
 import { useSessionTerminal } from "../lib/use-session-terminal";
 import { useVisualViewport } from "../lib/use-visual-viewport";
 import { overlayStyle } from "../lib/visual-viewport";
+import { MessagePanel } from "./MessagePanel";
+import { ModeButton, type InputMode } from "./ModeButton";
+import { usePanelLayout } from "./panel-layout";
+import { PhoneHeader, SCREEN, StreamNotice } from "./PhoneHeader";
+import { terminalSession } from "./terminal-session";
+import { TerminalMenu } from "./TerminalMenu";
+import { useDraft } from "./use-draft";
+import type { PhoneData } from "./use-phone-data";
+import type { Layer, PhoneNav } from "./use-phone-nav";
 
 // Further than this between touch and click is a scroll, not a tap.
 const TAP_SLOP = 8;

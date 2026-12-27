@@ -1,11 +1,11 @@
 import type { BoardFrame } from "@shared/board-schema";
 import { useState, type JSX } from "react";
 
+import { ZERO_COUNTS, type AttentionCounts } from "../lib/attention";
 import { AttentionBadges } from "./AttentionMarks";
 import { GearIcon } from "./icons/gearIcon";
 import { SettingsModal } from "./SettingsModal";
 import { ThemeSwitch } from "./ThemeSwitch";
-import { ZERO_COUNTS, type AttentionCounts } from "../lib/attention";
 
 interface Props {
   readonly boards: readonly BoardFrame[];

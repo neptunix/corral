@@ -59,7 +59,7 @@ function newer<T>(held: Slot<T> | null, value: T, seq: number): Slot<T> {
 
 function withBoard(cache: Cache, id: string, value: BoardState | null, seq: number): Cache {
   const { board } = cache;
-  return board !== null && board.id === id && board.seq > seq ? cache : { ...cache, board: { id, value, seq, current: true } };
+  return board?.id === id && board.seq > seq ? cache : { ...cache, board: { id, value, seq, current: true } };
 }
 
 function absorb(cache: Cache, data: GlobalState | BoardState, seq: number): Cache {
@@ -174,7 +174,7 @@ export function usePhoneData(boardId: string | null): PhoneData {
   return {
     boards, boardsLoaded, boardsError,
     recent: cache.recent?.value ?? null,
-    boardState: cache.board !== null && cache.board.id === boardId ? cache.board.value : null,
+    boardState: cache.board?.id === boardId ? cache.board.value : null,
     waitingByBoard: cache.waiting?.value ?? NO_COUNTS,
     global: cache.global?.value ?? null,
     globalFresh: (cache.global?.seq ?? 0) > wokeAt,

@@ -1,11 +1,11 @@
 import type { Check, CheckState, SelfInfo } from "@shared/diagnostics-schema";
 import { checkKey, isStableTag } from "@shared/diagnostics-schema";
 
+import { compareSemver } from "../env.ts";
 import type { CacheEntry, UpdateCache } from "./cache.ts";
 import type { FetchFn, ReleaseFetch } from "./github.ts";
 import { REQUEST_TIMEOUT_MS, fetchLatestRelease } from "./github.ts";
 import type { RepoSlug } from "./repo-slug.ts";
-import { compareSemver } from "../env.ts";
 
 export const SUCCESS_TTL_MS = 21_600_000;  // 6 h
 /** A GitHub outage must not turn every 60-second tick into a request against a 60/hour budget. */

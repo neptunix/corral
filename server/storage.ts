@@ -4,8 +4,8 @@ import {
 import { open } from "node:fs/promises";
 import path from "node:path";
 
-import { withMutex, writeAtomic } from "./atomic-store.ts";
 import { BoardSchema, DEFAULT_COLUMNS, slugifyBoardId, type Board } from "../shared/board-schema.ts";
+import { withMutex, writeAtomic } from "./atomic-store.ts";
 
 function isEexistError(err: unknown): boolean {
   return err instanceof Error && "code" in err && err.code === "EEXIST";

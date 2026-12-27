@@ -2,11 +2,11 @@ import type { Check } from "@shared/diagnostics-schema";
 import { checkKey } from "@shared/diagnostics-schema";
 import type { SessionRow } from "@shared/schema";
 
+import type { HerdrEnv } from "../../environments.ts";
 import { NODE_MIN } from "./constants.ts";
 import { locateTool } from "./deps.ts";
 import type { CheckDeps } from "./deps.ts";
 import { configDirsChecks } from "./startup.ts";
-import type { HerdrEnv } from "../../environments.ts";
 
 /**
  * Numeric semver compare, not lexical: "0.6.10" must sort above "0.6.9". A leading "v" is stripped,

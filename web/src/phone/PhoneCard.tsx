@@ -2,11 +2,11 @@ import type { EnrichedSessionLink, EnrichedTask, GlobalState } from "@shared/boa
 import { isWaiting } from "@shared/session-state";
 import { useId, useState, type JSX, type ReactNode } from "react";
 
-import { SessionRow } from "./SessionRow";
-import type { Layer } from "./use-phone-nav";
 import { CLOSING_STATUS } from "../lib/optimistic";
 import { isLiveLink, sessionLinkKey, sessionStateTone, uniqueLinks } from "../lib/session-state";
 import { ageLabel } from "../lib/time";
+import { SessionRow } from "./SessionRow";
+import type { Layer } from "./use-phone-nav";
 
 const MIN_CLOSED = 2;
 

@@ -2,10 +2,10 @@ import type { BoardFrame, EnrichedTask, SessionLink } from "@shared/board-schema
 import { closedColumnIds } from "@shared/board-schema";
 import { useRef, useState } from "react";
 
+import type { CardSessionOffer } from "../components/CloseCardSessionsModal";
 import { ApiError, api } from "./api";
 import { overrideKey, type OptimisticState } from "./optimistic";
 import { isLiveLink, sessionStateLabel, sessionStateTone } from "./session-state";
-import type { CardSessionOffer } from "../components/CloseCardSessionsModal";
 
 export type TaskPatch = Partial<Pick<EnrichedTask, "title" | "description" | "status" | "priority">>;
 

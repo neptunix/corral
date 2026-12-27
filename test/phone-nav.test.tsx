@@ -3,8 +3,8 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { back, nextPop } from "./fixtures/phone";
 import { usePhoneNav } from "../web/src/phone/use-phone-nav";
+import { back, nextPop } from "./fixtures/phone";
 
 beforeEach(() => { window.history.replaceState(null, ""); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });

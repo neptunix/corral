@@ -2,12 +2,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { back, emit, fakeBackend, globalState, link, row, task } from "./fixtures/phone";
-import { board, click, openTerminal, resetPhone, state, stubPhone, view } from "./fixtures/phone-terminal";
-import { socket } from "./fixtures/terminal";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { api, ApiError } from "../web/src/lib/api";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
+import { back, emit, fakeBackend, globalState, link, row, task } from "./fixtures/phone";
+import { board, click, openTerminal, resetPhone, state, stubPhone, view } from "./fixtures/phone-terminal";
+import { socket } from "./fixtures/terminal";
 
 vi.mock("@xterm/xterm", async () => ({ Terminal: (await import("./fixtures/terminal")).FakeTerminal }));
 vi.mock("@xterm/addon-fit", async () => ({ FitAddon: (await import("./fixtures/terminal")).FakeFitAddon }));

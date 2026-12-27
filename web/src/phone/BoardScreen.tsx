@@ -2,13 +2,13 @@ import { defaultColumnId, type BoardFrame, type EnrichedTask } from "@shared/boa
 import type { AttentionMap } from "@shared/schema";
 import { useLayoutEffect, useRef, useState, type JSX } from "react";
 
-import { PhoneCard } from "./PhoneCard";
-import type { PhoneData } from "./use-phone-data";
-import type { Layer } from "./use-phone-nav";
 import { pickColumn, readColumn, rememberColumn } from "../lib/column-pick";
 import { PRIORITY_LABEL, PRIORITY_STYLE } from "../lib/priority";
 import { liveSessionsIn } from "../lib/session-live";
 import { TONE_DOT, isLiveLink, sessionStateLabel, sessionStateTone, worstTone } from "../lib/session-state";
+import { PhoneCard } from "./PhoneCard";
+import type { PhoneData } from "./use-phone-data";
+import type { Layer } from "./use-phone-nav";
 
 const NOTE = "p-4 text-muted-foreground";
 

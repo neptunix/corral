@@ -2,6 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
+import { useTheme } from "../components/ThemeProvider";
 import {
   ATTACH_LIVE_AFTER_MS, ATTACH_RETRY_DELAY_MS, jitter, RECONNECT_BASE_MS, RECONNECT_COLD_ATTEMPTS,
   RECONNECT_LIMIT_DELAY_MS, RECONNECT_MAX_MS, reconnectNominalMs, RECONNECT_STABLE_MS,
@@ -15,7 +16,6 @@ import { readTerminalPrefs } from "./terminal-prefs";
 import { attachCopyOnSelect, attachFrameSizing, attachTapFocusGuard, contentBottom, createTerminal, TERM_THEME } from "./terminal-setup";
 import { attachTouchScroll } from "./touch-scroll";
 import { attachWheelGain } from "./wheel-gain";
-import { useTheme } from "../components/ThemeProvider";
 
 import "@xterm/xterm/css/xterm.css";
 

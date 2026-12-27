@@ -5,9 +5,9 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { back, boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, globalState, link, task } from "./fixtures/phone";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
+import { back, boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, globalState, link, task } from "./fixtures/phone";
 
 vi.mock("../web/src/phone/PhoneTerminal", () => ({
   PhoneTerminal: ({ layer: { session: s } }: { readonly layer: { readonly session: { readonly paneId: string; readonly title: string; readonly awaitAgent: boolean } } }) =>
