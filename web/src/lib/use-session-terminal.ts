@@ -36,7 +36,7 @@ interface SessionTerminal {
   readonly phase: TerminalPhase;
   readonly notice: string | null;
   /** Phase `live` can precede the first handshake, so trust this result: false means nothing was written. */
-  readonly send: (bytes: Uint8Array) => boolean;
+  readonly send: (bytes: Uint8Array<ArrayBuffer>) => boolean;
   /** Cleared the moment the socket closes, which `phase` can trail during a wake probe. */
   readonly isLive: () => boolean;
   readonly focus: () => void;
@@ -75,7 +75,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
   // effect) to the effect-owned `live` flag and WebSocket, so a drop only uploads/injects on a live
   // session and never writes to a closed socket.
   const liveRef = useRef(false);
-  const sendInputRef = useRef<((bytes: Uint8Array) => boolean) | null>(null);
+  const sendInputRef = useRef<((bytes: Uint8Array<ArrayBuffer>) => boolean) | null>(null);
   const [checking, setChecking] = useState(false);
   // Read through refs so that changing one never reconnects a live session.
   const focusOnOpenRef = useRef(focusOnOpen);
@@ -363,7 +363,7 @@ export function useSessionTerminal({ env, paneId, awaitAgent, focusOnOpen, focus
     if (termRef.current !== null) termRef.current.options.theme = TERM_THEME[resolved];
   }, [resolved]);
 
-  const send = useCallback((bytes: Uint8Array) => sendInputRef.current?.(bytes) ?? false, []);
+  const send = useCallback((bytes: Uint8Array<ArrayBuffer>) => sendInputRef.current?.(bytes) ?? false, []);
   const isLive = useCallback(() => liveRef.current, []);
 
   // Conditional: with the bar's keys non-focusable this is normally a no-op, and calling

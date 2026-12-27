@@ -15,7 +15,7 @@ const PASTE_END = "\x1b[201~";
  * leaves the final path butting against the marker, so it stays raw (only every earlier path attaches).
  * The space must sit before PASTE_END, one per path.
  */
-export function formatDropInjection(paths: readonly string[]): Uint8Array {
+export function formatDropInjection(paths: readonly string[]): Uint8Array<ArrayBuffer> {
   const block = paths.map((p) => `${p} `).join("");
   return new TextEncoder().encode(`${PASTE_START}${block}${PASTE_END}`);
 }
@@ -71,7 +71,7 @@ function stripMarkers(text: string): string {
  * as a run of Enters that submits mid-paste. Wrapping here makes the emulator's mode
  * belief irrelevant, so nothing herdr replays can silently undo the fix.
  */
-export function formatPaste(text: string): Uint8Array {
+export function formatPaste(text: string): Uint8Array<ArrayBuffer> {
   const body = stripMarkers(text).replace(/\r?\n/g, "\r"); // mirrors xterm's prepareTextForTerminal: a terminal delivers CR, not LF
   return new TextEncoder().encode(`${PASTE_START}${body}${PASTE_END}`);
 }

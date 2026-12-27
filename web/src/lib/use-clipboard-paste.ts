@@ -13,7 +13,7 @@ interface ClipboardPaste {
 
 /** The key bar's paste button: iOS offers no paste menu over the terminal. */
 export function useClipboardPaste(
-  send: (bytes: Uint8Array) => boolean,
+  send: (bytes: Uint8Array<ArrayBuffer>) => boolean,
   isLive: () => boolean,
   onError: (message: string | null) => void,
 ): ClipboardPaste {
