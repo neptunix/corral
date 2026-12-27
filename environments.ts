@@ -117,7 +117,7 @@ export function loadEnvironments(filePath: string = ENV_CONFIG_PATH): readonly H
     raw = JSON.parse(readFileSync(filePath, "utf8"));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`cannot read environments config at ${filePath} (copy environments.example.json there): ${msg}`);
+    throw new Error(`cannot read environments config at ${filePath} (copy environments.example.json there): ${msg}`, { cause: err });
   }
   const result = EnvConfigSchema.safeParse(raw);
   if (!result.success) {

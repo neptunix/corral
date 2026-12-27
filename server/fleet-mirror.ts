@@ -57,7 +57,7 @@ export function readMirrorFile(filePath: string): FleetMirrorFile | null {
   try {
     raw = JSON.parse(readFileSync(filePath, "utf8"));
   } catch (err) {
-    throw new Error(`fleet mirror ${filePath} is unreadable: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`fleet mirror ${filePath} is unreadable: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
   const parsed = FleetMirrorFileSchema.safeParse(raw);
   if (!parsed.success) {

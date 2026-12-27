@@ -339,7 +339,7 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
           rootTab = created.rootTabId !== undefined && created.rootPaneId !== undefined
             ? { tabId: created.rootTabId, paneId: created.rootPaneId } : null;
         } catch (err) {
-          throw new Error(`spawn: workspace create failed: ${err instanceof Error ? err.message : String(err)}`);
+          throw new Error(`spawn: workspace create failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
         }
       }
     } else {
@@ -378,7 +378,7 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
       rootTab = created.rootTabId !== undefined && created.rootPaneId !== undefined
         ? { tabId: created.rootTabId, paneId: created.rootPaneId } : null;
     } catch (err) {
-      throw new Error(`spawn: workspace create failed: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(`spawn: workspace create failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
   }
 
@@ -392,7 +392,7 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
       await doTabRename(env, rootTab.tabId, tabName);
     } catch (err) {
       if (createdWorkspaceId !== null) await doWorkspaceClose(env, createdWorkspaceId).catch(() => void 0);
-      throw new Error(`spawn: tab rename failed: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(`spawn: tab rename failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
     tabId = rootTab.tabId;
     paneId = rootTab.paneId;
@@ -401,7 +401,7 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
       ({ tabId, paneId } = await doTabCreate(env, workspaceId, tabCwd, tabName));
     } catch (err) {
       if (createdWorkspaceId !== null) await doWorkspaceClose(env, createdWorkspaceId).catch(() => void 0);
-      throw new Error(`spawn: tab create failed: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(`spawn: tab create failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
   }
 
@@ -426,7 +426,7 @@ export async function spawnSession(opts: SpawnOpts): Promise<SpawnResult> {
     // call needed there; on the join path close just the tab we added to the user's workspace.
     if (createdWorkspaceId !== null) await doWorkspaceClose(env, createdWorkspaceId).catch(() => void 0);
     else await doTabClose(env, tabId).catch(() => void 0);
-    throw new Error(`spawn: pane run failed: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`spawn: pane run failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
 
   // Step 5: capture final pane info (best-effort). Labels are already known — we created the tab with

@@ -99,7 +99,7 @@ async function handshake(shim: Shim): Promise<void> {
 
 describe("corral MCP shim", () => {
   it("survives corral going away and coming back without Claude restarting it", async () => {
-    let listener = await listen();
+    const listener = await listen();
     const shim = startShim(listener.socketPath);
     cleanup.push(() => shim.proc.kill());
     await handshake(shim);
@@ -109,7 +109,7 @@ describe("corral MCP shim", () => {
     expect(await shim.next(byId(2))).toMatchObject({ error: { code: -32000 } });
     expect(shim.proc.exitCode).toBeNull();
 
-    listener = await listen();
+    await listen();
     await shim.next((m) => m.method === "notifications/tools/list_changed");
     shim.send({ jsonrpc: "2.0", id: 3, method: "tools/list" });
     const listed = await shim.next(byId(3));
