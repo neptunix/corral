@@ -47,8 +47,8 @@ interface Props {
   readonly lift: number;
   readonly maxLift: number;
   readonly onLift: (lift: number) => void;
-  readonly fieldRef: RefObject<HTMLTextAreaElement>;
-  readonly panelRef: RefObject<HTMLDivElement>;
+  readonly fieldRef: RefObject<HTMLTextAreaElement | null>;
+  readonly panelRef: RefObject<HTMLDivElement | null>;
 }
 
 export function MessagePanel({

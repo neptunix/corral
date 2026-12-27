@@ -31,8 +31,8 @@ interface Args {
 }
 
 interface SessionTerminal {
-  readonly containerRef: RefObject<HTMLDivElement>;
-  readonly frameRef: RefObject<HTMLDivElement>;
+  readonly containerRef: RefObject<HTMLDivElement | null>;
+  readonly frameRef: RefObject<HTMLDivElement | null>;
   readonly phase: TerminalPhase;
   readonly notice: string | null;
   /** Phase `live` can precede the first handshake, so trust this result: false means nothing was written. */

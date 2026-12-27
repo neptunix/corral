@@ -41,9 +41,9 @@ export function panelLayout({ rootHeight, boxTop, boxHeight, viewport, contentBo
 }
 
 interface Args {
-  readonly rootRef: RefObject<HTMLElement>;
-  readonly boxRef: RefObject<HTMLElement>;
-  readonly panelRef: RefObject<HTMLElement>;
+  readonly rootRef: RefObject<HTMLElement | null>;
+  readonly boxRef: RefObject<HTMLElement | null>;
+  readonly panelRef: RefObject<HTMLElement | null>;
   readonly viewport: Viewport | null;
   readonly lift: number;
   readonly contentBottomPx: () => number;
