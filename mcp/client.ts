@@ -24,11 +24,7 @@ async function request<T>(
   fetchFn: FetchFn,
   url: string,
   init: RequestInit | undefined,
-  // The third type param (`unknown`) makes T infer from the schema's OUTPUT side only. Several
-  // shared schemas carry `.default()` (input ≠ output — AttentionMapSchema, SessionRow fields);
-  // a plain `z.ZodType<T>` would mix the input side into T and the client methods would stop
-  // matching their declared `z.infer<…>` return types.
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T>,
 ): Promise<T> {
   let res: Response;
   try {

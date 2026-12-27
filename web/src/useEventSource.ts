@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ZodType, ZodTypeDef } from "zod";
+import type { ZodType } from "zod";
 
 /**
  * How long an unrecovered error must persist before the stream counts as down. `EventSource` retries
@@ -20,7 +20,7 @@ export interface StreamState<T> {
 
 export function useEventSource<T>(
   url: string,
-  schema: ZodType<T, ZodTypeDef, unknown>,
+  schema: ZodType<T>,
   graceMs: number = DEFAULT_GRACE_MS,
   onOpen?: () => void,
 ): StreamState<T> {

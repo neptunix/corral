@@ -11,7 +11,7 @@ const KEY = "corral.spawn.prefs";
 // environment it came from, so one flat "last target" would hand env B a space that lives on env A.
 const spawnPrefsSchema = z.object({
   env: z.string().nullable().catch(null),
-  targetByEnv: z.record(z.string()).catch({}),
+  targetByEnv: z.record(z.string(), z.string()).catch({}),
   model: z.string().nullable().catch(null),
   // Remembered at the operator's explicit request. This DEVIATES from the original design's A.1 rule
   // ("remoteControl is opt-in per spawn, corral never enables it implicitly") — a restored tick means

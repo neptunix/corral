@@ -72,11 +72,11 @@ export function isStableTag(value: string): boolean {
  * dashboard. `z.unknown()` and not `z.string().nullable()`, because the latter rejects a non-string
  * BEFORE the transform runs, which is the one case the degradation exists for.
  */
-export const ReleaseUrlSchema = z.unknown()
+export const ReleaseUrlSchema = z.unknown().optional()
   .transform((v) => (typeof v === "string" && isReleaseUrl(v) ? v : null));
 
 /** Same contract as `ReleaseUrlSchema`: the panel renders `latest` as the anchor's own text. */
-export const LatestTagSchema = z.unknown()
+export const LatestTagSchema = z.unknown().optional()
   .transform((v) => (typeof v === "string" && isStableTag(v) ? v : null));
 
 export const SelfInfoSchema = z.object({
@@ -146,11 +146,5 @@ export const EMPTY_DIAGNOSTICS: DiagnosticsSnapshot = {
   self: { version: null, latest: null, releaseUrl: null },
 };
 
-/**
- * A FRESH empty snapshot. This is what the schema default must call, not `EMPTY_DIAGNOSTICS` itself:
- * zod returns the same object for a non-function default, so every frame parsed without the field
- * would alias one mutable snapshot — and stage 2 sorts and groups `checks` in place.
- * (`Object.freeze` is not the fix here: it would type `checks` as `readonly never[]`, which cannot be
- * assigned to `Check[]`, and this repo forbids type assertions.)
- */
+/** Must be a function default: zod only shallow-copies an object one, so frames would share `checks`. */
 export const emptyDiagnostics = (): DiagnosticsSnapshot => structuredClone(EMPTY_DIAGNOSTICS);
