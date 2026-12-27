@@ -3,7 +3,7 @@
 ## Setup
 
 ```bash
-npm install        # node-pty is native — compiles against your Node ABI (Node ≥ 20.11)
+npm install        # node-pty is native — compiles against your Node ABI (Node ≥ 22.13)
 npm run dev        # UI on :5173, API on :8787
 ```
 
