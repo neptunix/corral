@@ -131,7 +131,8 @@ const SpawnPresetPatchSchema = z.object({
 
 const PatchBoardBodySchema = z.object({
   label: z.string().min(1).optional(),
-  columns: z.array(ColumnSchema).optional(),
+  // zod stops at the first issue only on an array with a size limit (GHSA-mrhx-c7xc-m3w5).
+  columns: z.array(ColumnSchema).max(100).optional(),
   description: z.string().trim().max(BOARD_DESCRIPTION_MAX_CHARS, `description exceeds ${String(BOARD_DESCRIPTION_MAX_CHARS)} characters`).optional(),
   spawnPresets: z.array(SpawnPresetPatchSchema).max(20).optional(),
   defaultSpawnPresetId: z.string().nullable().optional(),

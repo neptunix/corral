@@ -103,6 +103,20 @@ describe("PATCH /api/boards/:bid — column type", () => {
   });
 });
 
+describe("PATCH /api/boards/:bid — oversized columns", () => {
+  it("refuses them by size, without recording an issue for each bad element", async () => {
+    const app = makeApi(tmpDir);
+    await app.request("/api/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "Big" }) });
+    const res = await app.request("/api/boards/big", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ columns: Array(1000).fill(0) }),
+    });
+    expect(res.status).toBe(400);
+    const { error } = await res.json() as { error: { message: string } };
+    expect(JSON.parse(error.message)).toEqual([expect.objectContaining({ code: "too_big", path: ["columns"] })]);
+  });
+});
+
 describe("PATCH /api/boards/:bid — description", () => {
   it("stores the description trimmed, keeps it across unrelated patches, and refuses one past the cap", async () => {
     const app = makeApi(tmpDir);
