@@ -120,6 +120,8 @@ must:
 Do not skip step 2: step 3 switches off corral's own cross-origin check, so without it a page
 on another site may be able to open the terminal using your sign-in.
 
+[docs/reverse-proxy.md](docs/reverse-proxy.md) is a complete example with Caddy and a Google sign-in.
+
 ## On a phone
 
 The same page has a phone layout. You get it on screens up to 639 px wide, and on touch screens up
