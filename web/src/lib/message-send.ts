@@ -10,7 +10,7 @@ export function mayPressEnter(s: SessionStateFields | null, streamDown: boolean)
   return !streamDown && ENTER_TONES.has(sessionStateTone(s));
 }
 
-export function encodeMessage(text: string, pressEnter: boolean): Uint8Array {
+export function encodeMessage(text: string, pressEnter: boolean): Uint8Array<ArrayBuffer> {
   const paste = formatPaste(text);
   if (!pressEnter) return paste;
   const bytes = new Uint8Array(paste.length + 1);

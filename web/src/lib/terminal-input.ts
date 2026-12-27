@@ -15,7 +15,7 @@ interface Args {
 
 /** Every path that writes to the pane: typing, paste, IM text and the returned `send`. */
 export function attachTerminalInput({ term, el, ws, isLive, ctrlArmedRef, setCtrlArmed }: Args): {
-  readonly send: (bytes: Uint8Array) => boolean;
+  readonly send: (bytes: Uint8Array<ArrayBuffer>) => boolean;
   readonly detach: () => void;
 } {
   // Keystrokes → binary frame (the bridge treats binary as raw input); resize → text frame (JSON control).
@@ -78,7 +78,7 @@ export function attachTerminalInput({ term, el, ws, isLive, ctrlArmedRef, setCtr
 
   // Bridge for the drop handler to inject uploaded file paths over the same binary keystroke channel.
   // Guarded on `live` + OPEN like onData, so a drop during "starting…" or after close is a safe no-op.
-  const send = (bytes: Uint8Array): boolean => {
+  const send = (bytes: Uint8Array<ArrayBuffer>): boolean => {
     if (!isLive() || ws.readyState !== WebSocket.OPEN) return false;
     ws.send(bytes);
     return true;
