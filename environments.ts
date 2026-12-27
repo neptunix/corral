@@ -16,7 +16,7 @@ const EnvIdToken = z.string().regex(/^[A-Za-z0-9._-]+$/, "env id must use only l
 const REMOTE_SOCKET_PATH_MAX = 100;
 
 const RemoteReposValue = SafeToken.refine((s) => !s.startsWith("~"), {
-  message: "remote repos paths must be absolute — ~ is not expanded on the remote shell",
+  error: "remote repos paths must be absolute — ~ is not expanded on the remote shell",
 });
 
 const RawLocalEnvSchema = z.object({
@@ -34,17 +34,17 @@ const RawRemoteEnvSchema = z.object({
   // The only switch for the remote MCP tunnel; absent means no corral tools there (ADR 0009).
   mcpSocket: SafeToken
     .refine((s) => s.startsWith("/"), {
-      message: "mcpSocket must be an absolute path on the remote host — ~ is not expanded by sshd",
+      error: "mcpSocket must be an absolute path on the remote host — ~ is not expanded by sshd",
     })
     // `ssh -R <remote>:<local>` is colon-delimited.
-    .refine((s) => !s.includes(":"), { message: "mcpSocket must not contain ':' — it would split the ssh forward spec" })
+    .refine((s) => !s.includes(":"), { error: "mcpSocket must not contain ':' — it would split the ssh forward spec" })
     .refine((s) => s.length <= REMOTE_SOCKET_PATH_MAX, {
-      message: `mcpSocket must be at most ${String(REMOTE_SOCKET_PATH_MAX)} characters — a unix-domain socket path is capped by the OS`,
+      error: `mcpSocket must be at most ${String(REMOTE_SOCKET_PATH_MAX)} characters — a unix-domain socket path is capped by the OS`,
     })
     .optional(),
   claudeConfigDirs: z.array(
     SafeToken.refine((s) => !s.startsWith("~"), {
-      message: "remote claudeConfigDirs must be absolute — ~ is not expanded on the remote shell",
+      error: "remote claudeConfigDirs must be absolute — ~ is not expanded on the remote shell",
     })
   ).optional(),
   spawnCommand: SafeToken.optional(),
@@ -62,7 +62,7 @@ const EnvConfigSchema = z.object({ environments: z.array(RawHerdrEnvSchema).min(
       const other = seen.get(env.mcpSocket);
       if (other !== undefined) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: `environments "${other}" and "${env.id}" share one mcpSocket path — each remote environment needs its own, or their sessions resolve to the wrong environment's cards`,
         });
       }

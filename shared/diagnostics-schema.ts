@@ -72,11 +72,11 @@ export function isStableTag(value: string): boolean {
  * dashboard. `z.unknown()` and not `z.string().nullable()`, because the latter rejects a non-string
  * BEFORE the transform runs, which is the one case the degradation exists for.
  */
-export const ReleaseUrlSchema = z.unknown()
+export const ReleaseUrlSchema = z.unknown().optional()
   .transform((v) => (typeof v === "string" && isReleaseUrl(v) ? v : null));
 
 /** Same contract as `ReleaseUrlSchema`: the panel renders `latest` as the anchor's own text. */
-export const LatestTagSchema = z.unknown()
+export const LatestTagSchema = z.unknown().optional()
   .transform((v) => (typeof v === "string" && isStableTag(v) ? v : null));
 
 export const SelfInfoSchema = z.object({

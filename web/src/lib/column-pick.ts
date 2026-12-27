@@ -2,7 +2,7 @@ import { defaultColumnId, type Column } from "@shared/board-schema";
 import { z } from "zod";
 
 const KEY = "corral.phone.column";
-const StoredSchema = z.record(z.string());
+const StoredSchema = z.record(z.string(), z.string());
 
 export function pickColumn(columns: readonly Column[], remembered: string | null): string | null {
   return columns.find((c) => c.id === remembered)?.id

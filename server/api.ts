@@ -174,7 +174,7 @@ const PatchTaskBodySchema = z.object({
 // The MCP's write path: a description rewrite must name the revision it was read at.
 const EditTaskBodySchema = PatchTaskBodySchema.extend({ baseRev: z.string().optional() }).refine(
   (b) => (b.description === undefined) === (b.baseRev === undefined),
-  { message: "baseRev is required with description, and only with it" },
+  { error: "baseRev is required with description, and only with it" },
 );
 
 /**
