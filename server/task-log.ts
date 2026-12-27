@@ -1,9 +1,9 @@
-import { normalizeLinkName } from "./link-name.ts";
-import { buildLiveIndex, resolveLiveRow } from "./live-resolve.ts";
-import { linkBindsSession } from "./session-binding.ts";
 import type { Board, LogEntry, LogKind, LogSource, SessionLink, Task } from "../shared/board-schema.ts";
 import { generateLogEntryId, LOG_ENTRY_TEXT_MAX, LOG_NOTE_QUOTA, LOG_SYSTEM_QUOTA } from "../shared/board-schema.ts";
 import type { SessionRow } from "../shared/schema.ts";
+import { normalizeLinkName } from "./link-name.ts";
+import { buildLiveIndex, resolveLiveRow } from "./live-resolve.ts";
+import { linkBindsSession } from "./session-binding.ts";
 
 function isNote(entry: LogEntry): boolean {
   return entry.kind === "note";

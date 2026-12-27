@@ -2,8 +2,6 @@ import type { DiagnosticsSnapshot } from "@shared/diagnostics-schema";
 import type { SessionRow } from "@shared/schema";
 import type { JSX } from "react";
 
-import type { PhoneData } from "./use-phone-data";
-import type { Layer } from "./use-phone-nav";
 import { HealthPanel } from "../components/HealthPanel";
 import { SettingsModal } from "../components/SettingsModal";
 import { ThemeSwitch } from "../components/ThemeSwitch";
@@ -11,6 +9,8 @@ import { UnassignedView } from "../components/UnassignedView";
 import { UsageFooter } from "../components/UsageFooter";
 import { api } from "../lib/api";
 import { envLabel } from "../lib/env";
+import type { PhoneData } from "./use-phone-data";
+import type { Layer } from "./use-phone-nav";
 
 export type MoreScreen = "unassigned" | "health" | "usage" | "settings";
 

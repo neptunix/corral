@@ -3,14 +3,14 @@ import type { EnvState, SessionRow } from "@shared/schema";
 import type { JSX } from "react";
 import { useEffect, useState } from "react";
 
-import { AssignToTaskModal } from "./AssignToTaskModal";
-import { FinishedMark } from "./AttentionMarks";
-import { CreateTaskModal } from "./CreateTaskModal";
-import { SessionCard } from "./SessionCard";
 import { api } from "../lib/api";
 import { envLabel } from "../lib/env";
 import { toSnapshotPreview } from "../lib/preview";
 import { TONE_TEXT, sessionStateLabel, sessionStateTone } from "../lib/session-state";
+import { AssignToTaskModal } from "./AssignToTaskModal";
+import { FinishedMark } from "./AttentionMarks";
+import { CreateTaskModal } from "./CreateTaskModal";
+import { SessionCard } from "./SessionCard";
 
 // Re-read each visible card's pane while the Unassigned view is open (read-only, no takeover). Cards
 // unmount when you leave the view, which clears the interval — so previews only poll while on-screen.

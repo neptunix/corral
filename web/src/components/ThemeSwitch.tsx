@@ -1,8 +1,8 @@
 import type { JSX } from "react";
 
+import type { ThemeMode } from "../lib/theme";
 import { MoonIcon, SunIcon, SystemIcon } from "./icons/themeIcons";
 import { useTheme } from "./ThemeProvider";
-import type { ThemeMode } from "../lib/theme";
 
 interface Option {
   readonly mode: ThemeMode;

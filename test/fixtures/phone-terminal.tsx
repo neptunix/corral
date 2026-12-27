@@ -3,10 +3,10 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { StrictMode } from "react";
 import { vi } from "vitest";
 
-import { boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, task, type Backend } from "./phone";
-import { FakeViewport, fakeTerminalGlobals, socket } from "./terminal";
 import { ThemeProvider } from "../../web/src/components/ThemeProvider";
 import { PhoneApp } from "../../web/src/phone/PhoneApp";
+import { boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, task, type Backend } from "./phone";
+import { FakeViewport, fakeTerminalGlobals, socket } from "./terminal";
 
 export function stubPhone(): { readonly viewport: FakeViewport; readonly resized: () => void } {
   window.history.replaceState(null, "");

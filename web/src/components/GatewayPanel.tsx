@@ -1,10 +1,10 @@
 import type { GatewayStatus } from "@shared/gateway-schema";
 import type { JSX } from "react";
 
-import { GatewayConversations } from "./GatewayConversations";
 import type { GatewayChange } from "../lib/api";
 import { allUnused, FOCUS, PHASE_DOT, PHASE_WORD } from "../lib/gateway-view";
 import type { GatewayPending } from "../lib/use-gateway";
+import { GatewayConversations } from "./GatewayConversations";
 
 // Mirrors NAME_MAX in server/spawn.ts.
 const NAME_MAX = 96;

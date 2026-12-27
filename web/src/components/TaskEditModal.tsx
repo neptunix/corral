@@ -2,8 +2,6 @@ import type { EnrichedTask, BoardFrame, Priority, SessionLink, SpawnPreset } fro
 import type { JSX, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { SpawnFields } from "./SpawnFields";
-import { TaskLogTab } from "./TaskLogTab";
 import type { SpawnRequestBody } from "../lib/api";
 import { TOUCH_TARGETS } from "../lib/touch-targets";
 import type { TaskPatch } from "../lib/use-card-actions";
@@ -11,6 +9,8 @@ import type { LaunchMode, SpawnEnvOption } from "../lib/use-spawn-form";
 import { EMPTY_DESCRIPTION_WARNING, useSpawnForm } from "../lib/use-spawn-form";
 import { useVisualViewport } from "../lib/use-visual-viewport";
 import { overlayStyle } from "../lib/visual-viewport";
+import { SpawnFields } from "./SpawnFields";
+import { TaskLogTab } from "./TaskLogTab";
 
 interface Props {
   readonly task: EnrichedTask;

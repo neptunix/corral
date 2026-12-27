@@ -1,9 +1,6 @@
 import type { RecapSource, RecapStatus, RegistryStatus, StatuslineData } from "@shared/schema";
 import { useEffect, useState, type JSX } from "react";
 
-import { KeyBar } from "./KeyBar";
-import { PastePrompt } from "./PastePrompt";
-import { SessionMeta } from "./SessionMeta";
 import { formatDropInjection } from "../lib/paste";
 import { sessionStateLabel } from "../lib/session-state";
 import { isFileDrag, uploadFile, UPLOAD_MAX_BYTES } from "../lib/upload";
@@ -11,6 +8,9 @@ import { useClipboardPaste } from "../lib/use-clipboard-paste";
 import { useSessionTerminal } from "../lib/use-session-terminal";
 import { useVisualViewport } from "../lib/use-visual-viewport";
 import { overlayStyle } from "../lib/visual-viewport";
+import { KeyBar } from "./KeyBar";
+import { PastePrompt } from "./PastePrompt";
+import { SessionMeta } from "./SessionMeta";
 
 interface Props {
   readonly env: string;

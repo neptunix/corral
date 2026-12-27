@@ -2,6 +2,12 @@ import { computeRollup, emptyDiagnostics } from "@shared/diagnostics-schema";
 import { isWaiting } from "@shared/session-state";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 
+import { FinishedKeysContext } from "../components/AttentionMarks";
+import { countStates, documentTitle, finishedKeys } from "../lib/attention";
+import { BOARD_KEYS, readBoard, rememberBoard } from "../lib/column-pick";
+import { badgeCount, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
+import { useVisualViewport } from "../lib/use-visual-viewport";
+import { overlayStyle } from "../lib/visual-viewport";
 import { BoardScreen } from "./BoardScreen";
 import { BottomBar } from "./BottomBar";
 import { NewScreen } from "./NewScreen";
@@ -11,12 +17,6 @@ import { RecentScreen } from "./RecentScreen";
 import { useNewSession } from "./use-new-session";
 import { usePhoneData } from "./use-phone-data";
 import { usePhoneNav, type Layer, type PhoneScreen } from "./use-phone-nav";
-import { FinishedKeysContext } from "../components/AttentionMarks";
-import { countStates, documentTitle, finishedKeys } from "../lib/attention";
-import { BOARD_KEYS, readBoard, rememberBoard } from "../lib/column-pick";
-import { badgeCount, pickSnapshot, renderedChecks } from "../lib/diagnostics-view";
-import { useVisualViewport } from "../lib/use-visual-viewport";
-import { overlayStyle } from "../lib/visual-viewport";
 
 /** The open session's board, else the open card's, else the shown one. */
 function streamBoard(layers: readonly Layer[], shown: string | null): string | null {

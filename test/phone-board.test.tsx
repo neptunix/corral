@@ -3,11 +3,11 @@ import type { BoardState, EnrichedTask } from "@shared/board-schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ThemeProvider } from "../web/src/components/ThemeProvider";
+import { PhoneApp } from "../web/src/phone/PhoneApp";
 import {
   boardFrame, boardState, emit, fakeBackend, fakeMatchMedia, globalState, link, task, type Backend,
 } from "./fixtures/phone";
-import { ThemeProvider } from "../web/src/components/ThemeProvider";
-import { PhoneApp } from "../web/src/phone/PhoneApp";
 
 beforeEach(() => { window.history.replaceState(null, ""); window.localStorage.clear(); fakeMatchMedia(true); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

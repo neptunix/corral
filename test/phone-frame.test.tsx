@@ -5,11 +5,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ThemeProvider } from "../web/src/components/ThemeProvider";
+import { PhoneApp } from "../web/src/phone/PhoneApp";
 import {
   boardFrame, boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, row, stream, task,
 } from "./fixtures/phone";
-import { ThemeProvider } from "../web/src/components/ThemeProvider";
-import { PhoneApp } from "../web/src/phone/PhoneApp";
 
 beforeEach(() => { window.history.replaceState(null, ""); fakeMatchMedia(true); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

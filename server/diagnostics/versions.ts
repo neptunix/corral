@@ -1,10 +1,10 @@
 import type { Check, CheckScope } from "@shared/diagnostics-schema";
 import { checkKey } from "@shared/diagnostics-schema";
 
-import { CLAUDE_VERIFIED, HERDR_MIN } from "./constants.ts";
-import { compareSemver } from "./env.ts";
 import type { HerdrEnv } from "../../environments.ts";
 import type { RunTool } from "../exec-tool.ts";
+import { CLAUDE_VERIFIED, HERDR_MIN } from "./constants.ts";
+import { compareSemver } from "./env.ts";
 
 export interface VersionCheckOpts {
   /**

@@ -2,10 +2,10 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { usePhoneData } from "../web/src/phone/use-phone-data";
 import {
   boardFrame, boardState, card, emit, fakeBackend, globalState, link, stream, task,
 } from "./fixtures/phone";
-import { usePhoneData } from "../web/src/phone/use-phone-data";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 

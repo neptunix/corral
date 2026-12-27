@@ -3,11 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { JSX } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FakeTerminal, FakeWebSocket, fakeTerminalGlobals, socket, terminal } from "./fixtures/terminal";
 import { SessionModal } from "../web/src/components/SessionModal";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { ATTACH_LIVE_AFTER_MS, ATTACH_RETRY_DELAY_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, RESUME_PROBE_MS } from "../web/src/lib/attach";
 import { useSessionTerminal } from "../web/src/lib/use-session-terminal";
+import { FakeTerminal, FakeWebSocket, fakeTerminalGlobals, socket, terminal } from "./fixtures/terminal";
 
 vi.mock("@xterm/xterm", async () => ({ Terminal: (await import("./fixtures/terminal")).FakeTerminal }));
 vi.mock("@xterm/addon-fit", async () => ({ FitAddon: (await import("./fixtures/terminal")).FakeFitAddon }));

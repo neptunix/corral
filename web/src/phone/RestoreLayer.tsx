@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type JSX } from "react";
 
-import type { PhoneData } from "./use-phone-data";
-import type { Layer, OpenSession, PhoneNav } from "./use-phone-nav";
 import { RestoreSessionModal } from "../components/RestoreSessionModal";
 import { api } from "../lib/api";
+import type { PhoneData } from "./use-phone-data";
+import type { Layer, OpenSession, PhoneNav } from "./use-phone-nav";
 
 interface Props {
   readonly layer: Extract<Layer, { readonly kind: "restore" }>;

@@ -2,10 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { boardFrame, emit, fakeBackend, fakeMatchMedia, globalState, row, task } from "./fixtures/phone";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { api } from "../web/src/lib/api";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
+import { boardFrame, emit, fakeBackend, fakeMatchMedia, globalState, row, task } from "./fixtures/phone";
 
 vi.mock("../web/src/phone/PhoneTerminal", () => ({
   PhoneTerminal: ({ layer: { session: s } }: { readonly layer: { readonly session: { readonly paneId: string } } }) =>

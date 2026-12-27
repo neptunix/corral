@@ -1,8 +1,8 @@
 import type { Check } from "@shared/diagnostics-schema";
 import { checkKey } from "@shared/diagnostics-schema";
 
-import type { ReportLine } from "./render.ts";
 import type { HerdrEnv } from "../../environments.ts";
+import type { ReportLine } from "./render.ts";
 
 /**
  * Startup check that the binaries corral will actually exec are resolvable FROM THE SERVER PROCESS.

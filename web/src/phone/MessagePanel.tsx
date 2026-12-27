@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type JSX, type RefObject } from "react";
 
+import { applyStickyCtrl, ARROW_KEYS, arrowSequence, BAR_KEYS, type Arrow } from "../lib/key-bar";
 import { ModeButton } from "./ModeButton";
 import { PANEL_GAP } from "./panel-layout";
-import { applyStickyCtrl, ARROW_KEYS, arrowSequence, BAR_KEYS, type Arrow } from "../lib/key-bar";
 
 // Finger jitter below this is a tap.
 const DRAG_SLOP = 4;

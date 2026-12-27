@@ -1,5 +1,3 @@
-import type { CardFilter, CardPage } from "./card-query.ts";
-import { CARD_PAGE_LIMIT } from "./card-query.ts";
 import { buildLiveIndex, resolveLiveRow } from "../server/live-resolve.ts";
 import { linkBindsSession } from "../server/session-binding.ts";
 import type { BoardFrame, LogEntry, LogKind, LogSource, Priority, SessionLink } from "../shared/board-schema.ts";
@@ -7,6 +5,8 @@ import { closedColumnIds, LOG_ENTRY_TEXT_MAX, sortTasks } from "../shared/board-
 import { descriptionRev } from "../shared/description-rev.ts";
 import type { AttentionMap, RecapSource, SessionRow, Snapshot } from "../shared/schema.ts";
 import type { WhoamiResolved, WhoamiTask } from "../shared/whoami-schema.ts";
+import type { CardFilter, CardPage } from "./card-query.ts";
+import { CARD_PAGE_LIMIT } from "./card-query.ts";
 
 // This module is the token/prompt-injection firewall between corral's stored state and whatever
 // text a tool call hands back into a Claude session's context (design spec §7). `limit`,
@@ -214,7 +214,7 @@ export interface CardScope {
 interface CardAddress { readonly boardId: string; readonly taskId: string }
 
 function inScope(scope: CardScope, card: CardAddress | null): boolean {
-  return card !== null && card.boardId === scope.boardId && (scope.taskId === null || card.taskId === scope.taskId);
+  return card?.boardId === scope.boardId && (scope.taskId === null || card.taskId === scope.taskId);
 }
 
 function scopeLabel(scope: CardScope): string {

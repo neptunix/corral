@@ -42,7 +42,7 @@ export function createResizeGate(opts: {
 
   function run(): void {
     const dims = opts.perform();
-    if (last !== null && last.cols === dims.cols && last.rows === dims.rows) return;
+    if (last?.cols === dims.cols && last.rows === dims.rows) return;
     last = dims;
     opts.emit(dims);
   }

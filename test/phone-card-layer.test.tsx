@@ -4,13 +4,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  boardFrame, boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, task, type Backend,
-} from "./fixtures/phone";
 import { ThemeProvider } from "../web/src/components/ThemeProvider";
 import { api, ApiError } from "../web/src/lib/api";
 import { PhoneApp } from "../web/src/phone/PhoneApp";
 import * as phoneNav from "../web/src/phone/use-phone-nav";
+import {
+  boardFrame, boardState, card, emit, fakeBackend, fakeMatchMedia, globalState, link, task, type Backend,
+} from "./fixtures/phone";
 
 vi.mock("../web/src/phone/PhoneTerminal", () => ({
   PhoneTerminal: ({ layer: { session: s } }: { readonly layer: { readonly session: { readonly paneId: string; readonly awaitAgent: boolean } } }) =>

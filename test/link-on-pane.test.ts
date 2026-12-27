@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { link } from "./fixtures/phone";
 import { linkOnPane } from "../web/src/lib/session-live";
+import { link } from "./fixtures/phone";
 
 const base = link("p1");
 const ended = { ...base, sessionId: "sid-old", live: { ...base.live!, detached: true } };

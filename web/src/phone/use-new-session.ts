@@ -1,9 +1,9 @@
 import type { SessionLink } from "@shared/board-schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { OpenSession, PhoneNav } from "./use-phone-nav";
 import { api, ApiError, type SpawnRequestBody } from "../lib/api";
 import { EMPTY_NEW_FORM, clearNewForm, readNewForm, writeNewForm, type NewForm } from "../lib/new-form-store";
+import type { OpenSession, PhoneNav } from "./use-phone-nav";
 
 interface CardText {
   readonly title: string;

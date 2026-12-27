@@ -5,8 +5,6 @@ import net from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
-import { createPinnedClient, type PinnedDeps } from "./pinned-client.ts";
-import { parsePreamble, PREAMBLE_MAX_BYTES } from "./preamble.ts";
 import { CORRAL_HOME } from "../../config.ts";
 import { createIdentity } from "../../mcp/identity.ts";
 import { ORIENTATION } from "../../mcp/orientation.ts";
@@ -14,6 +12,8 @@ import { registerSelfTool } from "../../mcp/tools/self.ts";
 import { registerSessionTools } from "../../mcp/tools/session.ts";
 import { registerUpdateTool } from "../../mcp/tools/task-update.ts";
 import { registerTaskTools } from "../../mcp/tools/task.ts";
+import { createPinnedClient, type PinnedDeps } from "./pinned-client.ts";
+import { parsePreamble, PREAMBLE_MAX_BYTES } from "./preamble.ts";
 
 // 0700: the local half of the per-user rule sshd enforces on the remote end of the forward.
 export const MCP_SOCKET_DIR = path.join(CORRAL_HOME, "mcp");

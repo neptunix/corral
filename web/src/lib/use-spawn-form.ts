@@ -136,7 +136,7 @@ export function useSpawnForm({ envs, presets, defaultPresetId, onSpawn, onSpawne
   const ready = targets.phase === "ready" ? targets : null;
   const newRepoOptions = newRepos(ready?.spaces ?? [], ready?.repos ?? []);
   // "Empty" is a READY state, never a loading one — that distinction is the point of this task.
-  const noTargets = ready !== null && ready.spaces.length === 0 && newRepoOptions.length === 0;
+  const noTargets = ready?.spaces.length === 0 && newRepoOptions.length === 0;
 
   // Default the picker to the remembered target for THIS env if it is still offered, else the first
   // available one — an existing space, else a new-from-repo. Validating against the freshly fetched
