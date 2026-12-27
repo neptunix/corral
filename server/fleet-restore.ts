@@ -118,7 +118,7 @@ export function createFleetRestore(opts: {
     }
     // Probe the transcript for the real cwd; pane-cwd fallback (same reasoning as the per-link
     // resume route: `claude --resume` is cwd-scoped).
-    let probed: string | null = null;
+    let probed: string | null;
     try {
       probed = await sessionCwd(env, rec.sessionId);
     } catch {

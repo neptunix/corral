@@ -380,7 +380,7 @@ export async function paneSetSize(
       : { timeout, closeStdin: true, exec });
   } catch (err) {
     paneSizeFailedAt.set(env.id, Date.now());
-    throw new Error(err instanceof Error ? err.message : String(err));
+    throw new Error(err instanceof Error ? err.message : String(err), { cause: err });
   }
 }
 

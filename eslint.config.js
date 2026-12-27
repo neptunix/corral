@@ -62,7 +62,8 @@ export default tseslint.config(
     files: ["web/**"],
     languageOptions: { globals: globals.browser },
     plugins: { "react-hooks": reactHooks, "react-refresh": reactRefresh },
-    rules: { ...reactHooks.configs.recommended.rules },
+    // Not the plugin's preset: the rest of it is for React Compiler, which this repo does not use.
+    rules: { "react-hooks/rules-of-hooks": "error", "react-hooks/exhaustive-deps": "warn" },
   },
   {
     files: ["test/**", "**/*.test.ts", "**/*.test.tsx"],
