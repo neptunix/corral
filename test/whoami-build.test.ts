@@ -3,6 +3,7 @@ import type { SessionRow, Snapshot, StatuslineData } from "@shared/schema";
 import { describe, expect, it } from "vitest";
 
 import { ENVIRONMENTS } from "../environments.ts";
+import { formatWhoami } from "../mcp/digest.ts";
 import { buildWhoami } from "../server/whoami.ts";
 
 const SID = "11111111-2222-3333-4444-555555555555";
@@ -349,6 +350,20 @@ describe("buildWhoami — spawnedBy", () => {
       { envs: {}, sessions: [me, parentRow] },
     );
     expect(result).toEqual({ name: "orchestrator", running: true, captured: true, account: "user@example.com" });
+  });
+
+  it("gives the send address of a parent and a card session in another local environment", () => {
+    const parentRow = row({ env: "personal-local", paneId: "w2:p1", sessionId: PARENT_SID, claudeName: "orchestrator", messagingSocket: "/tmp/cc-socks/2.sock" });
+    const spawnedBy = { sessionId: PARENT_SID, env: "personal-local", paneId: "w2:p1" };
+    const parentLink: SessionLink = { env: "personal-local", paneId: "w2:p1", tabId: "t", tabLabel: "t", workspaceId: "w", workspaceLabel: "w", name: "orchestrator", cwdSnapshot: "/", sessionId: PARENT_SID };
+    const own = selfBoard(spawnedBy);
+    const board: Board = { ...own, tasks: [{ ...own.tasks[0]!, sessions: [...own.tasks[0]!.sessions, parentLink] }] };
+    const out = buildWhoami({ resolution: { ok: true, env: localEnv, row: me }, envs: ENVIRONMENTS, snapshot: { envs: {}, sessions: [me, parentRow] }, boards: [board] });
+    if (!out.resolved) throw new Error("expected resolved");
+    expect(out.task?.spawnedBy).toMatchObject({ sendTo: "uds:/tmp/cc-socks/2.sock" });
+    expect(out.task?.sessions.map((s) => s.sendTo)).toEqual([undefined, "uds:/tmp/cc-socks/2.sock"]);
+    const lines = formatWhoami(out).split("\n").filter((l) => l.includes("send to: uds:/tmp/cc-socks/2.sock"));
+    expect(lines).toHaveLength(2);
   });
 
   it("prefers the sessionId-matching self link over a pane-only one, in either order", () => {

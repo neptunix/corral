@@ -117,6 +117,8 @@ export const SessionRowSchema = z.object({
   // name was set deliberately, and the only state any writer of a name acts on.
   claudeName: z.string().nullable().default(null),
   claudeNameUserSet: z.boolean().nullable().default(null),
+  // The session's inbox socket on THIS machine; never set for a remote environment.
+  messagingSocket: z.string().nullable().optional(),
 });
 
 export const SnapshotSchema = z.object({

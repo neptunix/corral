@@ -35,7 +35,7 @@ const REMOTE_NO_DIR_EXIT = 3;
  * be excluded from recordsEqual or they would dirty the cache for changes no consumer can observe.
  *
  * Known unmodeled keys, as observed on Claude Code 2.1.228-2.1.237 (2026-08-20):
- *   cwd, entrypoint, formerNames, kind, messagingSocketPath, nameSince, peerFeatures, peerProtocol,
+ *   cwd, entrypoint, formerNames, kind, nameSince, peerFeatures, peerProtocol,
  *   pid, procStart, startedAt, statusUpdatedAt, version
  * A key NOT on that list and not modeled below is new and needs a decision. A key MISSING from the
  * output is not drift: the union is per-directory, because an optional key appears only when some
@@ -61,6 +61,7 @@ export const RegistryRecordSchema = z.object({
   waitingFor: z.string().nullable().optional(),      // why a `waiting` is waiting, e.g. "input needed"
   bridgeSessionId: z.string().nullable().optional(), // Remote Control — see remoteControlOf
   updatedAt: z.number().nullable().optional(),
+  messagingSocketPath: z.string().nullable().optional(), // the session's inbox — see messagingSocketOf
 });
 export type RegistryRecord = z.infer<typeof RegistryRecordSchema>;
 
@@ -80,6 +81,14 @@ export interface RegistryRead {
 export function remoteControlOf(record: RegistryRecord): boolean {
   const id = record.bridgeSessionId;
   return id !== undefined && id !== null && id !== "";
+}
+
+// Another process writes this value and a model reads it, so anything but a plain absolute path is dropped.
+const SAFE_SOCKET_PATH_RE = /^\/[A-Za-z0-9._/-]{1,200}$/;
+
+export function messagingSocketOf(record: RegistryRecord): string | null {
+  const socket = record.messagingSocketPath ?? null;
+  return socket !== null && SAFE_SOCKET_PATH_RE.test(socket) ? socket : null;
 }
 
 /** The session's name, for a record that EXISTS; empty collapses to null. */

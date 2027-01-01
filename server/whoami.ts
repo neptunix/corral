@@ -1,5 +1,6 @@
 import type { Board, SessionLink } from "@shared/board-schema.ts";
 import type { SessionRow, Snapshot } from "@shared/schema";
+import { type SendCaller, sendToAddress } from "@shared/send-to.ts";
 import type { WhoamiCardSession, WhoamiEnv, WhoamiResponse, WhoamiSession, WhoamiSpawnedBy, WhoamiTask } from "@shared/whoami-schema.ts";
 
 import type { HerdrEnv } from "../environments.ts";
@@ -249,7 +250,11 @@ function accountOf(row: SessionRow): string | null {
   return row.statusline?.account?.email ?? row.statusline?.account?.org ?? null;
 }
 
-function cardSession(index: LiveIndex, link: SessionLink, selfRow: SessionRow): WhoamiCardSession {
+function sendToFrom(caller: SendCaller, row: SessionRow): string | undefined {
+  return sendToAddress(caller, { env: row.env, account: accountOf(row), messagingSocket: row.messagingSocket });
+}
+
+function cardSession(index: LiveIndex, link: SessionLink, selfRow: SessionRow, caller: SendCaller): WhoamiCardSession {
   // Liveness via the CANONICAL resolver (server/live-resolve.ts), not a local reimplementation: a
   // UUID-carrying link whose pane now holds a different session resolves via the UUID index or
   // reports detached — never the stranger. Board UI and whoami must agree on this.
@@ -264,6 +269,7 @@ function cardSession(index: LiveIndex, link: SessionLink, selfRow: SessionRow): 
     ctxPct: live?.statusline?.ctx.pct ?? null,
     self: linkBindsSession(link, { env: selfRow.env, paneId: selfRow.paneId, liveSessionId: selfRow.sessionId }),
     account: live === undefined ? null : accountOf(live),
+    sendTo: live === undefined ? undefined : sendToFrom(caller, live),
   };
 }
 
@@ -288,7 +294,7 @@ function storedLinkName(boards: readonly Board[], env: string, sessionId: string
   return null;
 }
 
-function resolveSpawnedBy(spawnedBy: SessionLink["spawnedBy"], index: LiveIndex, boards: readonly Board[]): WhoamiSpawnedBy {
+function resolveSpawnedBy(spawnedBy: SessionLink["spawnedBy"], index: LiveIndex, boards: readonly Board[], caller: SendCaller): WhoamiSpawnedBy {
   if (spawnedBy === undefined) return null;
   if (spawnedBy === "operator") return "operator";
   const row = resolveLiveRow({ env: spawnedBy.env, paneId: spawnedBy.paneId, sessionId: spawnedBy.sessionId }, index);
@@ -298,17 +304,19 @@ function resolveSpawnedBy(spawnedBy: SessionLink["spawnedBy"], index: LiveIndex,
       running: true,
       captured: row.claudeName !== null,
       account: accountOf(row),
+      sendTo: sendToFrom(caller, row),
     };
   }
   // Closed: no live row, so no account to report — the name (if any) comes from what was last stored.
   return { name: storedLinkName(boards, spawnedBy.env, spawnedBy.sessionId), running: false, captured: true, account: null };
 }
 
-function taskBlock(boards: readonly Board[], snapshot: Snapshot, row: SessionRow): WhoamiTask | null {
+function taskBlock(boards: readonly Board[], snapshot: Snapshot, row: SessionRow, env: HerdrEnv): WhoamiTask | null {
   const found = findCard(boards, row);
   if (found === undefined) return null;
   const index = buildLiveIndex(snapshot.sessions);
   const selfLink = selectSelfLink(found.task.sessions, row);
+  const caller: SendCaller = { env: env.id, account: accountOf(row), local: env.kind === "local" };
   return {
     boardId: found.board.id,
     boardLabel: found.board.label,
@@ -319,10 +327,10 @@ function taskBlock(boards: readonly Board[], snapshot: Snapshot, row: SessionRow
     status: found.task.status,
     priority: found.task.priority,
     columns: found.board.columns.map((c) => ({ id: c.id, label: c.label, closed: c.type === "closed" })),
-    sessions: found.task.sessions.map((l) => cardSession(index, l, row)),
+    sessions: found.task.sessions.map((l) => cardSession(index, l, row, caller)),
     logCount: found.task.log.length,
     lastLogAtMs: found.task.log.at(-1)?.atMs ?? null,
-    spawnedBy: resolveSpawnedBy(selfLink?.spawnedBy, index, boards),
+    spawnedBy: resolveSpawnedBy(selfLink?.spawnedBy, index, boards, caller),
   };
 }
 
@@ -364,7 +372,7 @@ export function buildWhoami(input: {
   return {
     resolved: true,
     session: sessionBlock(resolution.env, resolution.row),
-    task: taskBlock(boards, snapshot, resolution.row),
+    task: taskBlock(boards, snapshot, resolution.row, resolution.env),
     envs: list,
   };
 }

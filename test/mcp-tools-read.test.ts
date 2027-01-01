@@ -1,4 +1,4 @@
-import type { SessionRow, StatuslineData } from "@shared/schema";
+import type { SessionRow, Snapshot, StatuslineData } from "@shared/schema";
 import type { WhoamiResponse } from "@shared/whoami-schema.ts";
 import { describe, expect, it } from "vitest";
 
@@ -188,6 +188,21 @@ describe("fleetHandler", () => {
     const noCard = await fleetHandler(fleetDeps(client), { boardId: "board", taskId: "t_zzz" });
     expect(noCard).toContain("no card board/t_zzz");
     expect(noCard).toContain("corral_board_read");
+  });
+
+  it("prints a send address for another local environment, and none to a remote caller", async () => {
+    const base = {
+      status: "idle", agent: "claude", cwd: "/r", workspace: "w", sessionId: null, messagingSocket: "/tmp/cc-socks/1.sock",
+      recap: null, recapAt: null, recapStatus: null, recapSource: null, statusline: null, statuslineStatus: null, claudeStatus: null, waitingFor: null, remoteControl: null, registryStatus: null, claudeName: null, claudeNameUserSet: null,
+    };
+    const sessions = [{ ...base, env: "work-local", paneId: "w1:p2", tab: "near" }, { ...base, env: "home-local", paneId: "w2:p1", tab: "far" }];
+    const state = async (): Promise<Snapshot> => ({ envs: {}, sessions });
+    const lines = (await fleetHandler(fleetDeps(stub({ state })), {})).split("\n");
+    expect(lines.find((l) => l.includes("far"))).toContain("send to: uds:/tmp/cc-socks/1.sock");
+    expect(lines.find((l) => l.includes("near"))).not.toContain("send to:");
+
+    const whoami = async (): Promise<WhoamiResponse> => ({ ...resolved, envs: [{ id: "work-local", label: "Work", kind: "remote", reachable: true }] });
+    expect(await fleetHandler(fleetDeps(stub({ state, whoami })), {})).not.toContain("send to:");
   });
 
   it("offset pages the rows and the footer names the next offset", async () => {

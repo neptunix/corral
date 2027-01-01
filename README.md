@@ -1085,7 +1085,10 @@ because the skill is optional and the Fix issues prompt names its file directly 
 
 Messaging between sessions is Claude Code's own (`SendMessage` / `ListAgents`), not
 corral's — but corral supplies the address: `corral_fleet` prints the name each session actually
-answers to, which is not always the label on its card. The skill documents how to use it and where
+answers to, which is not always the label on its card. Claude Code finds a name only among sessions of
+the same config dir, so for a session on this machine in another environment or account corral
+also prints `send to: uds:…`, an address `SendMessage` accepts directly. Two accounts on two different
+machines cannot message each other. The skill documents how to use it and where
 the reach ends; two things are worth setting up once, on each machine:
 
 **`crossSessionInbound`.** A message is held for the receiving operator's hand approval when the two
