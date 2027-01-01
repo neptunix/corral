@@ -124,8 +124,26 @@ never edits what is already there.
 
 ## Talking to another session
 
-`SendMessage` sends, `ListAgents` discovers — both are the harness's, not corral's. corral supplies
-the address, and a card carries two names for a session:
+`SendMessage` is the one tool that sends, whichever account the other session runs under;
+`ListAgents` discovers. Both are the harness's, not corral's. corral supplies the address:
+
+| The session's row shows | Do |
+|---|---|
+| `send to: uds:…` | pass that address as `to`, verbatim |
+| neither `send to:` nor `account:` | pass its captured name as `to` |
+| `account:` and no `send to:` | unreachable — report it to the operator |
+
+`send to:` appears in `corral_fleet`, and in `corral_whoami` on the card's sessions and the
+`spawned by:` line, for a session on this machine in another environment or account: names resolve
+only within one `CLAUDE_CONFIG_DIR`, an address works across them.
+
+- **Name the recipient in `summary`** (`fix-login (work account): tests pass`) — the address alone tells
+  the operator nothing.
+- **Never store an address.** It dies when that session restarts. On a "no such file" or "stale"
+  error, read the row again.
+- **Reply to the `from` address** of an incoming message; no lookup is needed.
+
+A card carries two names for a session:
 
 - **The card's label** — `corral_whoami`'s session list, and what `corral_spawn` asks for and replies
   with. **Never an address.** It diverges whenever a session was resumed rather than spawned (6 of 16
@@ -135,12 +153,11 @@ the address, and a card carries two names for a session:
 
 Message the captured one. The label reaches nobody, or a stranger holding that name.
 
-**The fleet is wider than your reach.** Messaging reaches sessions under this session's
-`CLAUDE_CONFIG_DIR`, plus the account's Remote Control peers; corral shows every environment on the
-machine. Two markers say where it stops:
+**The fleet is wider than your reach.** Messaging reaches sessions on this machine, by name or by
+`send to:`, plus the account's Remote Control peers. Two markers say where it stops:
 
-- **`account:`** — another Claude account. Unreachable whatever `env` says, and nothing you can set
-  changes that. Report it to the operator instead.
+- **`account:` with no `send to:`** — another Claude account, on another machine or with no known
+  address. Nothing you can set changes that. Report it to the operator instead.
 - **`rc: off`** — another machine with Remote Control off, which is what makes a session addressable
   across machines. It also has to be on *here*, or no other machine appears in `ListAgents` at all.
 
@@ -152,7 +169,7 @@ a machine is missing — a Remote Control peer listed there as `offline` has not
 
 **A log entry is not a message.** `SendMessage` delivers, within the reach the two markers above
 describe; the log is polled by whoever reads the card next, and **notifies nobody**. That makes it
-the carrier that survives what messaging cannot — an account boundary, a machine with Remote Control
+the carrier that survives what messaging cannot — another account on another machine, Remote Control
 off, a session that does not exist yet. Write the card for a reader who will arrive later; send a
 message when someone has to know now. Never write an entry and treat it as having told anyone.
 
@@ -313,10 +330,11 @@ can lean on instead of re-deriving one.
   if the executor is blocked on a decision only you can make. Nothing else to do — the address rides
   along automatically.
 - **Executor**: "me" is the `spawned by:` line unless the brief names someone else; `SendMessage` the
-  report there.
-- **Do not send** when that line reads `(closed)`, carries an `account:` marker, says the name was
-  not captured, or when `SendMessage` itself answers that the name is ambiguous or unknown. Write the
-  card as usual instead — the log is the carrier that survives exactly these cases.
+  report there — to its `send to:` address when it has one.
+- **Do not send** when that line reads `(closed)`, when it has no `send to:` and carries an
+  `account:` marker or says the name was not captured, or when `SendMessage` itself answers that the
+  name is ambiguous or unknown. Write the card as usual instead — the log is the
+  carrier that survives exactly these cases.
 - **Silence is not agreement.** A report crossing differing permission modes is held for the
   receiving operator's approval (see "Talking to another session"); it not being challenged proves
   nothing.

@@ -1169,6 +1169,32 @@ describe("createPoller — the local registry interval", () => {
     vi.useRealTimers();
   });
 
+  it("keeps a messaging socket for a local environment only", async () => {
+    vi.useFakeTimers();
+    const remote: HerdrEnv = { id: "r", label: "R", kind: "remote", sshHost: "h", socket: "~/s.sock", herdrBin: "~/herdr", claudeConfigDirs: ["/c"], spawnCommand: "claude", repos: {} };
+    const pollerFor = (env: HerdrEnv): ReturnType<typeof createPoller> => createPoller({
+      envs: [env],
+      list: (e) => Promise.resolve([rowWithSession(e.id, "p1", VALID_UUID)]),
+      recap: () => Promise.resolve({ recap: null, status: "not-found" as const, source: null }),
+      statusline: () => Promise.resolve({ data: null, status: "not-found" as const }),
+      readRegistry: () => Promise.resolve(ok([{ sessionId: VALID_UUID, name: "n", messagingSocketPath: "/tmp/cc-socks/1.sock" }])),
+      recapIntervalMs: 999_999, initialSweepDelayMs: 999_999,
+    });
+    const local = pollerFor(A);
+    await local.pollOnce();
+    local.start();
+    await settleStart();
+    await tick();
+    expect(local.getSnapshot().sessions[0]?.messagingSocket).toBe("/tmp/cc-socks/1.sock");
+    local.stop();
+    vi.useRealTimers();
+
+    const far = pollerFor(remote);
+    await far.pollOnce();
+    await far.runClaudeSweepOnce();
+    expect(far.getSnapshot().sessions[0]).toMatchObject({ claudeName: "n", messagingSocket: null });
+  });
+
   // recordsEqual lists the compared fields BY HAND, so a field added to RegistryRecordSchema and not
   // added there silently stops broadcasting that field's changes.
   //
@@ -1184,6 +1210,7 @@ describe("createPoller — the local registry interval", () => {
     waitingFor: (r) => ({ ...r, waitingFor: "other" }),
     bridgeSessionId: (r) => ({ ...r, bridgeSessionId: "other" }),
     updatedAt: (r) => ({ ...r, updatedAt: 999 }),
+    messagingSocketPath: (r) => ({ ...r, messagingSocketPath: "/tmp/other.sock" }),
   };
 
   it("recordsEqual notices a change in every field RegistryRecordSchema declares", () => {

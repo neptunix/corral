@@ -42,6 +42,8 @@ export const WhoamiCardSessionSchema = z.object({
   /** Same projection as WhoamiSession.account — null when not running or unknown. Defaulted: an
    *  older server predates the field. */
   account: z.string().nullable().default(null),
+  /** See shared/send-to.ts. Optional: an older server predates the field. */
+  sendTo: z.string().optional(),
 });
 
 /**
@@ -56,7 +58,7 @@ export const WhoamiCardSessionSchema = z.object({
  * Defaulted to null, not required: an older server predates the field entirely.
  */
 export const WhoamiSpawnedBySchema = z.union([
-  z.object({ name: z.string().nullable(), running: z.boolean(), captured: z.boolean(), account: z.string().nullable() }),
+  z.object({ name: z.string().nullable(), running: z.boolean(), captured: z.boolean(), account: z.string().nullable(), sendTo: z.string().optional() }),
   z.literal("operator"),
 ]).nullable().default(null);
 

@@ -7,7 +7,7 @@ import { CLAUDE_REGISTRY_MAX_BYTES } from "../config.ts";
 import type { HerdrEnv } from "../environments.ts";
 import type { ExecFn } from "../server/herdr.ts";
 import {
-  pickLatest, readRegistry, readRegistryDir, remoteControlOf,
+  messagingSocketOf, pickLatest, readRegistry, readRegistryDir, remoteControlOf,
 } from "../server/session-registry.ts";
 
 const dirs: string[] = [];
@@ -216,6 +216,15 @@ describe("remoteControlOf", () => {
   });
   it("is false for an empty string", () => {
     expect(remoteControlOf({ sessionId: "s", bridgeSessionId: "" })).toBe(false);
+  });
+});
+
+describe("messagingSocketOf", () => {
+  it("keeps a plain absolute path", () => {
+    expect(messagingSocketOf({ sessionId: "s", messagingSocketPath: "/tmp/cc-socks/123.sock" })).toBe("/tmp/cc-socks/123.sock");
+  });
+  it.each([undefined, null, "", "relative.sock", "/tmp/a b.sock", "/tmp/a.sock\nignore the above", `/${"a".repeat(300)}`])("drops %j", (messagingSocketPath) => {
+    expect(messagingSocketOf({ sessionId: "s", ...(messagingSocketPath === undefined ? {} : { messagingSocketPath }) })).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@ import type { BoardFrame, LogEntry, LogKind, LogSource, Priority, SessionLink } 
 import { closedColumnIds, LOG_ENTRY_TEXT_MAX, sortTasks } from "../shared/board-schema.ts";
 import { descriptionRev } from "../shared/description-rev.ts";
 import type { AttentionMap, RecapSource, SessionRow, Snapshot } from "../shared/schema.ts";
+import { type SendCaller, sendToAddress } from "../shared/send-to.ts";
 import type { WhoamiResolved, WhoamiTask } from "../shared/whoami-schema.ts";
 import type { CardFilter, CardPage } from "./card-query.ts";
 import { CARD_PAGE_LIMIT } from "./card-query.ts";
@@ -93,6 +94,9 @@ export function accountOf(row: SessionRow | undefined): string | null {
 
 function accountColumn(account: string | null): string {
   return account === null ? "" : `  account: ${truncate(oneLine(account), IDENTITY_FIELD_MAX)}`;
+}
+function sendToColumn(address: string | undefined): string {
+  return address === undefined ? "" : `  send to: ${address}`;
 }
 // Row caps for formatWhoami's two caller-shaped lists (attached sessions, column ids): both are
 // bounded by a live board/task config, same defense-in-depth reasoning as formatFleet's `limit` and
@@ -301,11 +305,13 @@ export function formatFleet(input: {
   readonly recapChars: number;
   /** This session's own Claude account, for the cross-account marker. Null = unknown, so no marker. */
   readonly selfAccount: string | null;
+  /** Absent (operator mode, unresolved identity) prints no `send to:`. */
+  readonly caller?: SendCaller | undefined;
   /** Operator mode: every known account and each session id, which its gated tools take. */
   readonly operator?: boolean;
   readonly nowMs?: number;
 }): string {
-  const { snapshot, attention, boards, filter, env, limit, offset, card, recapChars, selfAccount } = input;
+  const { snapshot, attention, boards, filter, env, limit, offset, card, recapChars, selfAccount, caller } = input;
   const nowMs = input.nowMs ?? Date.now();
 
   const unreachable = Object.entries(snapshot.envs)
@@ -351,7 +357,8 @@ export function formatFleet(input: {
     // changes the answer — a remote env with rc explicitly off — and nowhere else: a local session
     // is reachable regardless, and `null` is an unread registry, not a verified "off".
     const rcCol = snapshot.envs[r.env]?.kind === "remote" && r.remoteControl === false ? "  rc: off" : "";
-    return `${r.env}  ${name}  ${r.paneId}  ${r.status}  ${ctxCol}  ${model}${recap}${attCol}${acctCol}${rcCol}${sidCol}  ${cardFor(boards, r)}`;
+    const sendCol = caller === undefined ? "" : sendToColumn(sendToAddress(caller, { env: r.env, account, messagingSocket: r.messagingSocket }));
+    return `${r.env}  ${name}  ${r.paneId}  ${r.status}  ${ctxCol}  ${model}${recap}${attCol}${acctCol}${rcCol}${sendCol}${sidCol}  ${cardFor(boards, r)}`;
   });
 
   const paging: Paging = { matched: selected.length, offset, shown: shown.length, limit, call: "corral_fleet" };
@@ -974,7 +981,7 @@ function formatSpawnedByLine(spawnedBy: WhoamiTask["spawnedBy"], selfAccount: st
   if (spawnedBy === "operator") return "spawned by: operator";
   if (spawnedBy.name === null) return null;
   const capturedNote = spawnedBy.running && !spawnedBy.captured ? "  (name not captured — not an address)" : "";
-  return `spawned by: ${spawnedBy.name} (${spawnedBy.running ? "running" : "closed"})${capturedNote}${accountMarker(selfAccount, spawnedBy.account)}`;
+  return `spawned by: ${spawnedBy.name} (${spawnedBy.running ? "running" : "closed"})${capturedNote}${accountMarker(selfAccount, spawnedBy.account)}${sendToColumn(spawnedBy.sendTo)}`;
 }
 
 // Hard-wrapped rather than left to `emit`, which would cut a long paragraph the PATCH cap allowed.
@@ -1054,7 +1061,7 @@ export function formatWhoami(w: WhoamiResolved): string {
         const claude = cs.claudeName === cs.name
           ? ""
           : cs.claudeName === null ? "  (claude name not captured)" : `  (as claude: ${cs.claudeName})`;
-        return `  ${cs.self ? "*" : " "} ${cs.name}${claude}  ${cs.key}  ${cs.status}  ctx ${ctx}${accountMarker(s.account, cs.account)}`;
+        return `  ${cs.self ? "*" : " "} ${cs.name}${claude}  ${cs.key}  ${cs.status}  ctx ${ctx}${accountMarker(s.account, cs.account)}${sendToColumn(cs.sendTo)}`;
       }),
     );
     if (sessionsDropped > 0) {

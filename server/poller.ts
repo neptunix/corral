@@ -8,7 +8,7 @@ import { createRecapCache, type RecapCache } from "./recap.ts";
 import { makeGuarded, runGuarded } from "./scheduler.ts";
 import {
   pickLatest, readRegistry as readRegistryDefault, type RegistryRead, type RegistryRecord,
-  remoteControlOf, claudeNameOf, claudeNameUserSetOf,
+  remoteControlOf, claudeNameOf, claudeNameUserSetOf, messagingSocketOf,
 } from "./session-registry.ts";
 import { createStatuslineCache, type StatuslineCache } from "./statusline-cache.ts";
 import { readStatusline } from "./statusline.ts";
@@ -40,7 +40,8 @@ export function recordsEqual(a: RegistryRecord | null, b: RegistryRecord | null)
     && (a.status ?? null) === (b.status ?? null)
     && (a.waitingFor ?? null) === (b.waitingFor ?? null)
     && (a.bridgeSessionId ?? null) === (b.bridgeSessionId ?? null)
-    && (a.updatedAt ?? null) === (b.updatedAt ?? null);
+    && (a.updatedAt ?? null) === (b.updatedAt ?? null)
+    && (a.messagingSocketPath ?? null) === (b.messagingSocketPath ?? null);
 }
 
 export type ListFn = (env: HerdrEnv) => Promise<SessionRow[]>;
@@ -199,6 +200,7 @@ export function createPoller(opts: {
                   registryStatus: reg.status,
                   claudeName: claudeNameOf(reg.record),
                   claudeNameUserSet: claudeNameUserSetOf(reg.record),
+                  messagingSocket: e.kind === "local" ? messagingSocketOf(reg.record) : null,
                 };
           }
           // A row whose pane has no cache entry keeps `registryStatus: null` — "nothing has read this
